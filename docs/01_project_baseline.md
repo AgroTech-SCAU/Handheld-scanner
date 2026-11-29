@@ -51,7 +51,7 @@ Handheld-scanner 不是单一 SLAM 算法项目，而是一套可移动的多传
 - [Livox Mid-360S 官方下载页](https://www.livoxtech.com/mid-360s/downloads)
 - [livox_ros_driver2](https://github.com/Livox-SDK/livox_ros_driver2)
 
-`livox_ros_driver2` 已明确支持 Ubuntu 22.04、ROS 2 Humble 和 Mid-360S。FAST-LIO 需要每点时间戳进行运动补偿，因此必须保留 Livox `CustomMsg` 或确认 `PointCloud2` 中的 per-point time 字段完整，不能只验证“RViz 能看到点云”。
+`livox_ros_driver2` 已明确支持 Ubuntu 22.04、ROS 2 Humble 和 Mid-360S。FAST-LIVO2 需要每点时间戳进行运动补偿，因此必须保留 Livox `CustomMsg` 或确认 `PointCloud2` 中的 per-point time 字段完整（`xfer_format: 0` 时 `timestamp` 是绝对设备 ns；偏移量为 `timestamp - header.stamp`），不能只验证“RViz 能看到点云”。
 
 ### 3.2 四目鱼眼相机
 
@@ -191,7 +191,7 @@ earth / UTM
 Livox 点云 + LiDAR IMU
           │
           ▼
-     FAST-LIO2/LIO  ─────► odom -> base_link（连续局部位姿）
+     FAST-LIVO2/LIO ─────► odom -> base_link（连续局部位姿）
           │
           ├──────────────► 几何三维地图
           │
@@ -203,7 +203,7 @@ GNSS/RTK ─┴─► Global fusion / pose graph ─► map -> odom
                                             └─► 2.5D/2D 地图转换 ─► Nav2
 ```
 
-FAST-LIO2 本身应视为局部 LiDAR-惯性里程计，而不是完整的长期全局定位器。GNSS 不能简单“接入 FAST-LIO2”就自动实现模式 D；需要 `robot_localization` 双滤波结构、因子图/位姿图，或支持 GNSS 因子的专用融合器。GPS 可能跳变，因此 Nav2 的局部控制应使用连续 `odom`，全局修正放在 `map -> odom`。参考 [robot_localization 的 GPS 融合说明](https://github.com/cra-ros-pkg/robot_localization/blob/rolling-devel/doc/integrating_gps.rst)。
+FAST-LIVO2 本身应视为局部 LiDAR-惯性-视觉里程计，而不是完整的长期全局定位器。GNSS 不能简单“接入 FAST-LIVO2”就自动实现模式 D；需要 `robot_localization` 双滤波结构、因子图/位姿图，或支持 GNSS 因子的专用融合器。GPS 可能跳变，因此 Nav2 的局部控制应使用连续 `odom`，全局修正放在 `map -> odom`。参考 [robot_localization 的 GPS 融合说明](https://github.com/cra-ros-pkg/robot_localization/blob/rolling-devel/doc/integrating_gps.rst)。
 
 Nav2 也不能直接消费一张三维点云地图完成常规地面导航，还需要地面分割、障碍投影、坡度/可通行性分析以及 `OccupancyGrid` 或代价地图。
 
@@ -213,8 +213,7 @@ Nav2 也不能直接消费一张三维点云地图完成常规地面导航，还
 |---|---|---|
 | livox_ros_driver2 | 官方支持 ROS 2 Humble、Mid-360S | 可作为生产前的驱动基线，但需做稳定性增强与压测 |
 | CyperStereo SDK | 提供 ROS 2 Humble 示例，GPL-3.0 | 先做驱动审计、topic/timestamp/丢帧测试 |
-| FAST-LIO | 官方主线文档仍以 ROS1/catkin 为主 | ROS2 使用社区移植，必须固定 fork 与 commit 并自行维护 |
-| FAST-LIVO2 | 官方主线要求 ROS1/catkin；ROS2 有社区 PR/fork | 不作为首阶段承诺，先用单路相机离线验证 |
+| FAST-LIVO2 | 官方主线要求 ROS1/catkin；ROS2 有社区移植 | 项目当前冻结 `Rhymer-Lcy/FAST-LIVO2-ROS2-MID360-Fisheye` 及其 vikit 依赖；默认只跑 LIO-only，视觉模式待标定与时间链路 |
 | R3LIVE | ROS1，GPLv2，商业使用需另行联系 | 作为离线彩色建图对照方案，不直接列为 ROS2 生产组件 |
 | Kalibr | ROS1 工具，支持多相机、鱼眼、Camera-IMU 时空标定 | 用 Docker/独立 ROS1 环境运行，结果转换后进入 ROS2 |
 | Nav2 | ROS2 原生 | 需增加 3D→2.5D/2D 可通行地图层 |
@@ -302,7 +301,7 @@ Kalibr 能完成多相机与 Camera-IMU 标定，并支持 equidistant 模型；
 
 **通过条件**：同步和重投影指标由实测报告给出；重复装配后外参变化在预算内。
 
-### 阶段 3：FAST-LIO2 几何基线
+### 阶段 3：FAST-LIVO2 LIO-only 几何基线
 
 - 用固定数据集验证 ROS2 移植；
 - 调整 IMU 噪声、盲区、体素和外参；
@@ -338,7 +337,7 @@ Kalibr 能完成多相机与 Camera-IMU 标定，并支持 equidistant 模型；
 
 - ROS 2 Humble 作为系统总线；ROS1 算法/标定工具放入隔离容器，不污染主机依赖；
 - 首个可交付版本优先完成模式 A 和 B；模式 C、D 在硬件能力验证后进入；
-- FAST-LIO 的主 IMU 使用 Mid-360S 内置 ICM40609；BMI088 服务于相机链和 VI 标定；
+- FAST-LIVO2 的主 IMU 使用 Mid-360S 内置 ICM40609；BMI088 服务于相机链和 VI 标定；
 - 第一版 LIVO 只使用一路主相机，四路全部保留在数据采集模式；
 - GNSS 未证明 RTK/PPS 前，不对外宣称“厘米级”和“全球统一硬同步”；
 - 原始数据、派生数据、标定和软件版本必须可追溯。

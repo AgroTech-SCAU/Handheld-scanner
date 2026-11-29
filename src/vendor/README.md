@@ -16,9 +16,16 @@ Pinned evaluation dependencies are listed in the root `dependencies.repos`:
 2. `livox_ros_driver2` `1.2.6`, which includes MID360S support, with
    `patches/livox_ros_driver2/0001-parameterize-outputs.patch` applied after
    import (IMU frame, point-cloud/IMU topic names);
-3. `Ericsii/FAST_LIO_ROS2` at an immutable commit, with
-   `patches/fast_lio_ros2/0001-parameterize-output-frames.patch` applied after
-   import;
+3. `Rhymer-Lcy/FAST-LIVO2-ROS2-MID360-Fisheye` at an immutable commit
+   (GPL-2.0, ROS 2 Humble port based on
+   `Robotic-Developer-Road/FAST-LIVO2`). It supports the MID360 PointCloud2
+   handler and the equidistant fisheye camera model. The local checkout applies
+   `patches/fast_livo2/0001-parameterize-integration.patch` (frames, LIO-only
+   camera gate, per-point timestamp semantics, shutdown PCD path, `/map_save`
+   `std_srvs/Trigger` service, CMake link);
+   `Rhymer-Lcy/rpg_vikit_ros2_fisheye` at an immutable commit supplies
+   `vikit_common` and `vikit_ros` and receives
+   `patches/rpg_vikit/0001-fix-ament-build-metadata.patch`;
 4. `Cyperstereo/CyperstereoSDK` at an immutable commit. It is the user-space
    V4L2/UVC layer for the MF287 four-camera module: the 2560x1024 YUYV stream
    carries four byte-interleaved 1280x1024 planes plus IMU and AE metadata, so
@@ -32,7 +39,13 @@ Pinned evaluation dependencies are listed in the root `dependencies.repos`:
    templates, publisher count);
 5. `ethz-asl/kalibr` at an immutable commit. It is ROS 1 / `catkin` only, is
    excluded from the Humble colcon workspace, and runs through
-   `tools/calibration/run_kalibr.sh` in a Noetic container.
+   `tools/calibration/run_kalibr.sh` in a Noetic container;
+6. `ros-humble-sophus` (1.22.9102) and `libfmt-dev` (8.1.1) from the ROS 2 and
+   Ubuntu repositories. They are system dependencies, not vendored source.
+
+A previous `src/vendor/FAST_LIO_ROS2` checkout is no longer pinned. Delete it
+(and any `build/fast_lio` / `install/fast_lio`) if it is still present; the
+build whitelist excludes it, but a bare `colcon build` would rediscover it.
 
 ### Camera SDK build boundary
 
@@ -49,9 +62,9 @@ Pinned evaluation dependencies are listed in the root `dependencies.repos`:
   binaries.
 
 `tools/build_workspace.sh` enforces this boundary with an explicit package
-allow-list (`handheld_scanner_*`, `livox_ros_driver2`,
-`fast_lio`, `data_cap`).  It scans only `src/` and never builds the camera
-SDK's ROS 1, sample or tool packages:
+allow-list (`handheld_scanner_*`, `livox_ros_driver2`, `vikit_common`,
+`vikit_ros`, `fast_livo`, `data_cap`).  It scans only `src/` and never builds
+the camera SDK's ROS 1, sample or tool packages:
 
 ```bash
 colcon build --base-paths src \
@@ -72,9 +85,9 @@ It publishes `/sensors/camera/cam0..3/image_raw`,
 frames and topics through driver parameters, so the patch above must be
 applied.
 
-FAST-LIO2 is GPL-2.0 and CyperstereoSDK is GPL-3.0; both remain separate
-third-party processes/libraries. Their pinned commits are evaluation
-candidates, not yet the production approval decision.
+FAST-LIVO2 is GPL-2.0, vikit is GPLv3 and CyperstereoSDK is GPL-3.0; they
+remain separate third-party processes/libraries. Their pinned commits are
+evaluation candidates, not yet the production approval decision.
 
 The project-owned packages must not be edited to hide untracked changes inside
 vendored source. Changes to upstream code require a patch file or a documented fork.

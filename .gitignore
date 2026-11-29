@@ -16,6 +16,7 @@ __pycache__/
 src/vendor/*
 !src/vendor/README.md
 config/local/
+docs/local/
 .deps/
 third_party/
 datasets/*

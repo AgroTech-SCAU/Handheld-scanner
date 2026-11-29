@@ -74,10 +74,10 @@
 
 | 子阶段 | 版本 | 核心工作 | 完成条件 |
 |---|---|---|---|
-| P3.1 雷达惯导建图 | v0.2 | MID360S 点云/IMU 接入，FAST-LIO2 适配与实机建图 | 连续运行 ≥30 min，回放可复现，地图无发散 |
+| P3.1 雷达惯导建图 | v0.2 | MID360S 点云/IMU 接入，FAST-LIVO2 LIO-only 适配与实机建图 | 连续运行 ≥30 min，回放可复现，地图无发散 |
 | P3.2 四目同步采集 | v0.3 | 四目驱动、硬触发、图像与触发计数配对、内参采集 | 四路稳定，丢帧可检测，数据集完整 |
 | P3.3 时间与标定 | v0.4 | PPS/GPRMC、Trigger、时间戳语义、Camera-IMU/LiDAR-Camera 标定 | 端到端残差达标，标定可复现 |
-| P3.4 视觉融合建图 | v0.5 | FAST-LIVO2 或等价方案，彩色点云 | 彩色地图质量与配准达标 |
+| P3.4 视觉融合建图 | v0.5 | 打开 FAST-LIVO2 `img_en`，接入 cam0 与测量外参，彩色点云 | 彩色地图质量与配准达标 |
 | P3.5 GNSS 全局定位 | v0.6 | 杆臂标定、RTK 状态、局部轨迹与全局坐标对齐、失锁/重锁 | 大范围轨迹连续，多次采集可对齐 |
 | P3.6 农业场景验证 | v0.7 | 果园/农田数据、退化检测、农业语义；可选 Global-LVBA 与 3DGS | 完成代表性场景数据和指标报告 |
 
@@ -121,7 +121,7 @@ v0.2只启用MID360S和内置IMU，是最终整机软件架构的第一个可验
 ROS 2工作区
   → MID360S点云/IMU
   → rosbag2与数据质量检查
-  → FAST-LIO2基础建图
+  → FAST-LIVO2 LIO-only基础建图
   → 四目同步采集
   → 标定与视觉融合
   → GNSS全局约束
@@ -167,7 +167,7 @@ ROS 2工作区
 3. 安装并固定版本的Livox-SDK2与`livox_ros_driver2`；
 4. 验证点云和内置IMU话题、频率、QoS、frame_id与时间戳；
 5. 录制静止、手持慢行、室内环路和室外短程四类rosbag2；
-6. 评审并冻结一个ROS 2 Humble可维护的FAST-LIO2实现；
+6. 评审并冻结一个ROS 2 Humble可维护的FAST-LIVO2实现（当前固定 `Rhymer-Lcy/FAST-LIVO2-ROS2-MID360-Fisheye` + `rpg_vikit_ros2_fisheye`）；
 7. 完成话题、点类型、IMU单位、外参和时间配置适配；
 8. 输出实时轨迹、点云地图、保存地图和bag回放结果；
 9. 形成运行脚本、参数文件、问题记录与v0.2测试报告。
@@ -184,14 +184,15 @@ ROS 2工作区
 ### 4.3 当前进展
 
 - 工作空间、固定提交的依赖、构建白名单和离线回放链路已就绪；
+- 建图适配已从 FAST-LIO2 切换为 FAST-LIVO2，默认 LIO-only；视觉模式的 `camera_config` / `calibration_config` 接口已冻结但未验收；
 - `handheld_scanner_timesync` 已提供同步板只读状态；
 - 相机 SDK 仅构建 `ros2/src/data_cap`，标定工具链以容器方式固定；
-- 待完成：实机 MID360S 网络/固件核验、实机建图、MF287 外触发固件。
+- 待完成：实机 MID360S 网络/固件核验、实机建图、MF287 外触发固件、相机/LiDAR 时间链路与标定。
 
 ## 5. 当前依赖决策
 
 - `livox_ros_driver2`：官方支持ROS 2 Humble和MID360，可用于开发验证；官方同时提示其定位偏调试，产品版本需要进行稳定性评估和必要优化。
-- `FAST_LIO`：HKU-MARS官方仓库当前主要面向ROS 1。项目必须先评审ROS 2移植版本或内部移植方案，再冻结提交号、许可证、消息类型和维护责任。
+- `FAST_LIVO2`：HKU-MARS官方仓库面向ROS 1；Humble工作空间固定使用社区ROS 2移植 `Rhymer-Lcy/FAST-LIVO2-ROS2-MID360-Fisheye`，并同时固定其 `rpg_vikit_ros2_fisheye` 依赖（`vikit_common`、`vikit_ros`）提交号、许可证和维护责任。默认只运行LIO-only；`img_en: 1` 需要相机内参、LiDAR-Camera外参和已验证的时间链路。
 - `CyperstereoSDK`：仅使用 `ros2/src/data_cap`；ROS 1 包、`Fast-ISP`、工具和样例不进入 colcon 构建。
 - `kalibr`：ROS 1/catkin，只在 Noetic 容器中运行，不导入 Humble 工作空间。
 - 第三方代码统一放入`src/vendor/`或独立依赖工作区，自研包不得直接修改后失去来源记录。

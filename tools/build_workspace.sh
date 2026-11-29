@@ -18,6 +18,16 @@ set +u
 source /opt/ros/humble/setup.bash
 set -u
 
+if [[ ! -f /opt/ros/humble/share/sophus/cmake/SophusConfig.cmake ]]; then
+  echo "ros-humble-sophus is required: sudo apt install ros-humble-sophus" >&2
+  exit 1
+fi
+if ! dpkg -s libceres-dev libeigen3-dev libfmt-dev > /dev/null 2>&1; then
+  echo "libceres-dev, libeigen3-dev and libfmt-dev are required by Sophus/vikit." >&2
+  echo "Install them with: sudo apt install libceres-dev libeigen3-dev libfmt-dev" >&2
+  exit 1
+fi
+
 livox_sdk_prefix="${workspace_dir}/.deps/install/livox-sdk2"
 if [[ -d "${livox_sdk_prefix}" ]]; then
   export CMAKE_PREFIX_PATH="${livox_sdk_prefix}:${CMAKE_PREFIX_PATH:-}"
@@ -28,6 +38,9 @@ fi
 # Without the patches the drivers silently keep vendor names, so fail early.
 check_vendor_patch() {
   local repo="$1" patch="$2"
+  # git -C changes the working directory, so a relative patch path would be
+  # resolved inside the vendor repository.
+  patch="$(realpath "${patch}")"
   if ! git -C "${repo}" apply --reverse --check "${patch}" 2>/dev/null; then
     echo "Vendor patch not applied: ${patch}" >&2
     echo "Run ./tools/import_dependencies.sh first." >&2
@@ -38,8 +51,10 @@ check_vendor_patch "src/vendor/livox_ros_driver2" \
   "patches/livox_ros_driver2/0001-parameterize-outputs.patch"
 check_vendor_patch "src/vendor/CyperstereoSDK" \
   "patches/CyperstereoSDK/0001-parameterize-outputs.patch"
-check_vendor_patch "src/vendor/FAST_LIO_ROS2" \
-  "patches/fast_lio_ros2/0001-parameterize-output-frames.patch"
+check_vendor_patch "src/vendor/FAST_LIVO2" \
+  "patches/fast_livo2/0001-parameterize-integration.patch"
+check_vendor_patch "src/vendor/rpg_vikit" \
+  "patches/rpg_vikit/0001-fix-ament-build-metadata.patch"
 
 # Build only src/.  third_party/ is deliberately outside this colcon
 # invocation: Livox-SDK2 is installed into .deps by build_livox_sdk2.sh, and
@@ -57,7 +72,9 @@ workspace_packages=(
   handheld_scanner_mapping
   handheld_scanner_timesync
   livox_ros_driver2
-  fast_lio
+  vikit_common
+  vikit_ros
+  fast_livo
   data_cap
 )
 

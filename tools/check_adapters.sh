@@ -26,4 +26,27 @@ if ! strings "${camera_bin}" | grep -F "image_topic_template" > /dev/null; then
   fail "Installed data_cap lacks the output patch (image_topic_template)."
 fi
 
+fast_livo_bin="install/fast_livo/lib/fast_livo/fastlivo_mapping"
+if [[ ! -x "${fast_livo_bin}" ]]; then
+  fail "fast_livo is not installed."
+fi
+if ! strings "${fast_livo_bin}" | grep -F "frames.map" > /dev/null; then
+  fail "Installed fast_livo lacks the integration patch (frames.map)."
+fi
+if ! strings "${fast_livo_bin}" | grep -F "frames.body" > /dev/null; then
+  fail "Installed fast_livo lacks the integration patch (frames.body)."
+fi
+if ! strings "${fast_livo_bin}" | grep -F "pcd_save.path" > /dev/null; then
+  fail "Installed fast_livo lacks the integration patch (pcd_save.path)."
+fi
+if ! strings "${fast_livo_bin}" | grep -F "/map_save" > /dev/null; then
+  fail "Installed fast_livo lacks the save-service patch (/map_save)."
+fi
+
+for vikit_lib in install/vikit_common/lib/libvikit_common.so install/vikit_ros/lib/libvikit_ros.so; do
+  if [[ ! -f "${vikit_lib}" ]]; then
+    fail "${vikit_lib} is missing."
+  fi
+done
+
 echo "Adapter prerequisites OK."

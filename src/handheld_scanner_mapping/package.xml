@@ -2,7 +2,7 @@
 <package format="3">
   <name>handheld_scanner_mapping</name>
   <version>0.2.0</version>
-  <description>Mapping contracts and future FAST-LIO2 integration for Handheld-scanner.</description>
+  <description>LiDAR-inertial-visual mapping contracts and FAST-LIVO2 integration for Handheld-scanner.</description>
   <maintainer email="3186295108@qq.com">LaNHuii</maintainer>
   <license>Apache-2.0</license>
 
@@ -10,7 +10,10 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
-  <exec_depend>fast_lio</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>fast_livo</exec_depend>
+  <exec_depend>vikit_common</exec_depend>
+  <exec_depend>vikit_ros</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

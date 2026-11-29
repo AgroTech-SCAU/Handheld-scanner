@@ -22,8 +22,9 @@
   `/sensors/lidar/points`（PointCloud2）+ `/sensors/lidar/imu`；
 - 相机：header frame 由 `camN` / `imu0` 改为 `camera_N_link` /
   `camera_imu_link`，输出话题改为 `/sensors/camera/...`；
-- 契约 YAML 现为 5 份：`topic_contract`、`frame_contract`、`lio_contract`
+- 契约 YAML 现为 5 份：`topic_contract`、`frame_contract`、`livo_contract`
   以及两份 `adapter_contract`（lidar、camera）；
+- 建图入口现为 `fast_livo2.launch.py`（原 `fast_lio2.launch.py` 已删除）；`/localization/lio/odometry`、`/localization/lio/path`、`/mapping/cloud_registered` 与 frame 约定不变。FAST-LIO2 的 `/mapping/cloud_registered_body` 没有 FAST-LIVO2 对等输出，已移除；
 - 已删除 `handheld_scanner_lidar/config/interface_contract.yaml` 与
   `launch/mid360s.launch.py`。
 
@@ -40,7 +41,7 @@ sudo rm -f /etc/udev/rules.d/70-agrisense-serial.rules
 **必须在工作区目录内执行**（或把路径写成绝对路径），否则 `cp` 会报"没有那个文件或目录"。
 
 ```bash
-cd ~/github_work/AT-AgriSense360_ws
+cd "$(git rev-parse --show-toplevel)"
 
 sudo cp src/handheld_scanner_timesync/config/70-handheld-scanner-serial.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules

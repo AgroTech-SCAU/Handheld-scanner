@@ -7,10 +7,21 @@ repositories:
     type: git
     url: https://github.com/Livox-SDK/livox_ros_driver2.git
     version: 13eb05e4e6dd7a765b934d0c5fd6236676a57b49
-  src/vendor/FAST_LIO_ROS2:
+  # ROS 2 Humble port of HKU-MARS FAST-LIVO2, targeted at MID360 + fisheye.
+  # Upstream hku-mars/FAST-LIVO2 is ROS 1 only.
+  # tools/import_dependencies.sh applies
+  # patches/fast_livo2/0001-parameterize-integration.patch.
+  src/vendor/FAST_LIVO2:
     type: git
-    url: https://github.com/Ericsii/FAST_LIO_ROS2.git
-    version: 2fffc570a25d0df172720bac034fbdb6a13d2162
+    url: https://github.com/Rhymer-Lcy/FAST-LIVO2-ROS2-MID360-Fisheye.git
+    version: 1fcd0d05cadaeb25ca59fd87cda95aaaee41e3ea
+  # vikit_common/vikit_ros with OpenCV fisheye support for the equidistant
+  # model. tools/import_dependencies.sh applies
+  # patches/rpg_vikit/0001-fix-ament-build-metadata.patch.
+  src/vendor/rpg_vikit:
+    type: git
+    url: https://github.com/Rhymer-Lcy/rpg_vikit_ros2_fisheye.git
+    version: 0b5548d9adab58128f3a59a507e96a83acfa8fdf
   src/vendor/CyperstereoSDK:
     type: git
     url: https://github.com/Cyperstereo/CyperstereoSDK.git

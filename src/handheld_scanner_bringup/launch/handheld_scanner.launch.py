@@ -16,13 +16,16 @@ def generate_launch_description():
     enable_control = LaunchConfiguration("enable_control")
     device_config = LaunchConfiguration("device_config")
     mapping_config = LaunchConfiguration("mapping_config")
+    map_file_path = LaunchConfiguration("map_file_path")
+    camera_config = LaunchConfiguration("camera_config")
+    calibration_config = LaunchConfiguration("calibration_config")
     control_port = LaunchConfiguration("control_port")
 
     lidar_launch = Path(
         get_package_share_directory("handheld_scanner_lidar")
     ) / "launch" / "lidar.launch.py"
     mapping_share = Path(get_package_share_directory("handheld_scanner_mapping"))
-    mapping_launch = mapping_share / "launch" / "fast_lio2.launch.py"
+    mapping_launch = mapping_share / "launch" / "fast_livo2.launch.py"
     default_mapping_config = mapping_share / "config" / "mid360s_live.yaml"
     control_launch = Path(
         get_package_share_directory("handheld_scanner_timesync")
@@ -37,12 +40,27 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "enable_mapping",
             default_value="false",
-            description="Enable FAST-LIO2 with the live MID360S profile by default.",
+            description="Enable FAST-LIVO2 with the live MID360S profile by default.",
         ),
         DeclareLaunchArgument(
             "mapping_config",
             default_value=str(default_mapping_config),
-            description="FAST-LIO2 parameter profile; default is the live MID360S profile.",
+            description="FAST-LIVO2 parameter profile; default is the live MID360S profile.",
+        ),
+        DeclareLaunchArgument(
+            "map_file_path",
+            default_value=str(Path.home() / "handheld_scanner_map.pcd"),
+            description="PCD written on clean shutdown when pcd_save_en is true.",
+        ),
+        DeclareLaunchArgument(
+            "camera_config",
+            default_value="",
+            description="Absolute camera intrinsics YAML; required only when mapping_config sets img_en: 1.",
+        ),
+        DeclareLaunchArgument(
+            "calibration_config",
+            default_value="",
+            description="Absolute Rcl/Pcl/time-offset YAML; required only when mapping_config sets img_en: 1.",
         ),
         DeclareLaunchArgument(
             "device_config",
@@ -72,6 +90,9 @@ def generate_launch_description():
             launch_arguments={
                 "use_sim_time": "false",
                 "config_file": mapping_config,
+                "camera_config": camera_config,
+                "calibration_config": calibration_config,
+                "map_file_path": map_file_path,
             }.items(),
         ),
         IncludeLaunchDescription(

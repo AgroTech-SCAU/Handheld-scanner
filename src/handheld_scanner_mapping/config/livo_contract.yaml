@@ -1,0 +1,154 @@
+schema_version: 2
+status: EVALUATION_CANDIDATE_PINNED
+
+candidate:
+  repository: https://github.com/Rhymer-Lcy/FAST-LIVO2-ROS2-MID360-Fisheye.git
+  commit: 1fcd0d05cadaeb25ca59fd87cda95aaaee41e3ea
+  license: GPL-2.0
+  upstream: https://github.com/hku-mars/FAST-LIVO2
+  ros2_port_basis: https://github.com/Robotic-Developer-Road/FAST-LIVO2/tree/humble
+  production_approval: false
+  local_patch: patches/fast_livo2/0001-parameterize-integration.patch
+
+# Camera models come from vikit_common, which is a separate ament package with
+# OpenCV fisheye support for the equidistant model.
+dependencies:
+  vikit:
+    repository: https://github.com/Rhymer-Lcy/rpg_vikit_ros2_fisheye.git
+    commit: 0b5548d9adab58128f3a59a507e96a83acfa8fdf
+    packages: [vikit_common, vikit_ros]
+    license: GPLv3 (declared in package.xml; the repository has no LICENSE file)
+    local_patch: patches/rpg_vikit/0001-fix-ament-build-metadata.patch
+  sophus: ros-humble-sophus 1.22.9102
+  fmt: libfmt-dev 8.1.1
+
+required_inputs:
+  pointcloud_topic: /sensors/lidar/points
+  pointcloud_type: sensor_msgs/msg/PointCloud2
+  pointcloud_layout: LivoxPointXyzitl plus an absolute device-ns `timestamp` field
+  point_time_rule: offset_ms = (timestamp - header.stamp) * 1e-6
+  imu_topic: /sensors/lidar/imu
+  imu_type: sensor_msgs/msg/Imu
+  image_topic: /sensors/camera/cam0/image_raw    # visual mode only
+  image_type: sensor_msgs/msg/Image
+  image_encoding: bgr8
+  camera_model:
+    source: measured Kalibr pinhole-equi camera chain, exported to YAML
+    committed: false
+  camera_extrinsics:
+    source: measured LiDAR-camera calibration (for example FAST-Calib)
+    convention: p_camera = Rcl * p_lidar + Pcl
+    committed: false
+
+required_outputs:
+  odometry_topic: /localization/lio/odometry
+  path_topic: /localization/lio/path
+  registered_cloud_topic: /mapping/cloud_registered
+  save_service: /mapping/save
+  map_frame: map
+  target_odometry_frame: odom      # not published yet; see implementation_notes
+  odometry_child_frame: lidar_imu_link
+  camera_frame: camera_0_link      # /mapping/debug/rgb_img only
+
+optional_outputs:
+  # Publishers exist in the pinned source but are silent unless a profile
+  # enables them. They are not part of the required stable interface.
+  laser_map:
+    topic: /mapping/laser_map
+    condition: publisher exists; upstream never calls publish_map()
+  cloud_effected:
+    topic: /mapping/cloud_effected
+    condition: publish.pub_effect_point_en == true
+  cloud_visual_sub_map:
+    topic: /mapping/cloud_visual_sub_map
+    condition: publisher exists; upstream never calls publish_visual_sub_map()
+  imu_propagate:
+    topic: /localization/lio/imu_propagate
+    condition: uav.imu_rate_odom == true
+
+mode_gating:
+  # LIO-only is the only mode that can run before the v0.3/v0.4 gates.
+  lio_only:
+    condition: common.img_en == 0
+    requires: [lidar points, lidar imu]
+    forbidden: [camera calibration, guessed Rcl/Pcl]
+  visual:
+    condition: common.img_en == 1
+    requires:
+      - camera_config (intrinsics)
+      - calibration_config (extrin_calib.Rcl/Pcl and all four time_offset keys)
+      - verified camera/LiDAR time mapping and hardware trigger
+    notes:
+      - >-
+        The launch rejects `img_en: 1` without both external files and rejects
+        a calibration_config that omits the four numeric time_offset keys.
+      - Only cam0 feeds FAST-LIVO2; the other three cameras remain recording
+        and offline-colouring inputs until multi-camera fusion is designed.
+
+implementation_notes:
+  - FAST-LIVO2 stamps odometry and point clouds with `frames.map` and the
+    child frame `frames.body`. The local patch replaces the upstream
+    `camera_init` / `aft_mapped` / `world` literals so the frozen frame
+    contract is honoured.
+  - The published TF is map -> lidar_imu_link, not map -> odom -> base_link.
+    odom and the loop-closure/GNSS correction stage are not implemented yet.
+  - The shipped profiles actually emit /aft_mapped_to_init, /path and
+    /cloud_registered; the launch remaps them to the stable topics.
+    /cloud_effected and /LIVO2/imu_propagate are wired but disabled by the
+    shipped profile flags; /Laser_map and /cloud_visual_sub_map_before have
+    publishers whose call sites are unused upstream.
+  - FAST-LIO2's /cloud_registered_body has no FAST-LIVO2 equivalent, so
+    /mapping/cloud_registered_body is intentionally dropped.
+  - Debug-only vendor publishers (/visualization_marker, /planner_normal,
+    /voxels, /planes, /dyn_obj*, /mavros/vision_pose/pose, /rgb_img) are
+    remapped under /mapping/debug/ so they do not leak to the root namespace.
+  - The local patch adds a /map_save (std_srvs/Trigger) service, remapped to
+    /mapping/save. The handler calls savePCD() synchronously and reports
+    failure if pcd_save_en is false or the file is empty. The node removes
+    `pcd_save.path` at startup (new session, no stale map) and writes it on
+    clean shutdown only if new points arrived since the last save.
+  - >-
+    The upstream MID360 handler assumed an absolute per-point time and
+    subtracted header.stamp. The local patch keeps that rule:
+    offset_ms = (timestamp - header.stamp) * 1e-6. The pinned driver stores
+    `timestamp` as absolute device nanoseconds, not a relative offset.
+  - >-
+    `preprocess.lidar_type: 7` selects the MID360 PointCloud2 handler. Do not
+    use FAST-LIO2's `lidar_type: 4`; the enum differs.
+  - >-
+    `preprocess.mid360_use_yaw_time` selects the per-point time source. The
+    live driver's `timestamp` field is used when false; the public RTK-SLAM
+    bag (which may use `offset_time` instead) uses FAST-LIO2's yaw/scan-rate
+    derivation when true.
+  - LIO-only mode skips the camera loader and VIO initialisation. Upstream
+    always loaded a camera model and read Rcl/Pcl without bounds checks, which
+    made an uncalibrated LIO-only run impossible.
+  - The live profile uses the upstream MID360 evaluation seed for the
+    LiDAR-to-IMU extrinsics until calibration exists. Acceptance still
+    requires measured values.
+  - >-
+    `pcd_save.interval: -1` keeps the whole session in RAM until save. For the
+    30-minute N100 acceptance run, use a bounded capture or a positive
+    interval; the /mapping/save service requires -1.
+  - >-
+    Visual mode is not validated: MF287 still free-runs, the camera/LiDAR
+    time mapping is unverified, and no camera calibration is committed.
+  - Odometry and TF stamps use the device timebase supplied by the driver.
+    Host sync (PTP/PPS) is not verified.
+  - >-
+    Upstream teardown crashes after a live session. The local patch exits with
+    std::_Exit(0) in the standalone FAST-LIVO2 and livox driver entry points
+    after the map has been written. These nodes are component-unsafe until the
+    upstream teardown is fixed: move the exit out of the library destructor
+    before loading them into a component container. An SDK spdlog teardown
+    patch was tested and reverted because it crashed earlier in DeInit.
+  - The offline replay profile reads /livox/points from the public bag and
+    bypasses the LiDAR adapter on purpose; it is an algorithm check, not the
+    integrated interface.
+
+acceptance:
+  bag_replay_reproducible: true
+  parameters_versioned: true
+  fake_extrinsics_forbidden: true
+  runtime_minutes_without_exit: 30
+  visual_mode_accepted: false

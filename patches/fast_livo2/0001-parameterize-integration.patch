@@ -1,0 +1,774 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 79cd478..e743474 100755
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -85,10 +85,13 @@ find_package(rclpy REQUIRED)
+ find_package(geometry_msgs REQUIRED)
+ find_package(nav_msgs REQUIRED)
+ find_package(sensor_msgs REQUIRED)
++find_package(std_srvs REQUIRED)
+ find_package(visualization_msgs REQUIRED)
+ find_package(pcl_ros REQUIRED)
+ find_package(pcl_conversions REQUIRED)
++find_package(tf2 REQUIRED)
+ find_package(tf2_ros REQUIRED)
++find_package(tf2_geometry_msgs REQUIRED)
+ find_package(livox_ros_driver2 REQUIRED)
+ find_package(vikit_common REQUIRED)
+ find_package(vikit_ros REQUIRED)
+@@ -98,7 +101,7 @@ find_package(Eigen3 REQUIRED)
+ find_package(PCL REQUIRED)
+ find_package(OpenCV REQUIRED)
+ find_package(Sophus REQUIRED)
+-find_package(Boost REQUIRED COMPONENTS thread)
++find_package(Boost REQUIRED COMPONENTS filesystem system thread)
+ 
+ # Include directories for dependencies
+ include_directories(
+@@ -117,6 +120,7 @@ set(dependencies
+   geometry_msgs
+   nav_msgs
+   sensor_msgs
++  std_srvs
+   visualization_msgs
+   cv_bridge
+   vikit_common
+@@ -124,11 +128,13 @@ set(dependencies
+   image_transport
+   pcl_ros
+   pcl_conversions
++  tf2
+   tf2_ros
++  tf2_geometry_msgs
+   livox_ros_driver2
+ )
+ 
+-set(COMMON_DEPENDENCIES OpenMP::OpenMP_CXX)
++set(COMMON_DEPENDENCIES OpenMP::OpenMP_CXX Sophus::Sophus fmt::fmt)
+ 
+ # link_directories(${COMMON_DEPENDENCIES}
+ #   ${vikit_common_LIBRARIES}/libvikit_common.so
+@@ -150,9 +156,9 @@ ament_target_dependencies(imu_proc ${dependencies})
+ ament_target_dependencies(laser_mapping ${dependencies})
+ 
+ # linking libraries or executables to public dependencies
+-target_link_libraries(laser_mapping 
+-    ${CMAKE_SOURCE_DIR}/../../install/vikit_common/lib/libvikit_common.so 
+-    ${CMAKE_SOURCE_DIR}/../../install/vikit_ros/lib/libvikit_ros.so
++target_link_libraries(laser_mapping
++    vikit_common::vikit_common
++    vikit_ros::vikit_ros
+     ${COMMON_DEPENDENCIES}
+ )
+ target_link_libraries(vio ${COMMON_DEPENDENCIES})
+diff --git a/include/LIVMapper.h b/include/LIVMapper.h
+index 17f07c2..facb266 100644
+--- a/include/LIVMapper.h
++++ b/include/LIVMapper.h
+@@ -21,6 +21,7 @@ which is included as part of this source code package.
+ #include <tf2_ros/transform_broadcaster.h>
+ #include <geometry_msgs/msg/transform_stamped.hpp>
+ #include <nav_msgs/msg/path.hpp>
++#include <std_srvs/srv/trigger.hpp>
+ #include <vikit/camera_loader.h>
+ 
+ class LIVMapper
+@@ -38,6 +39,9 @@ public:
+   void handleVIO();
+   void handleLIO();
+   void savePCD();
++  void saveMapService(
++      const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
++      std::shared_ptr<std_srvs::srv::Trigger::Response> response);
+   void processImu();
+   
+   bool sync_packages(LidarMeasureGroup &meas);
+@@ -72,6 +76,8 @@ public:
+   
+   string root_dir;
+   string lid_topic, imu_topic, seq_name, img_topic;
++  // Declared before the ROS entities so it is destroyed after them.
++  rclcpp::Node::SharedPtr node;
+   V3D extT;
+   M3D extR;
+ 
+@@ -87,11 +93,17 @@ public:
+   double match_time = 0, solve_time = 0, solve_const_H_time = 0;
+ 
+   bool lidar_map_inited = false, pcd_save_en = false, img_save_en = false, pub_effect_point_en = false, pose_output_en = false, ros_driver_fix_en = false;
++  bool pcd_dirty_ = false;
+   int img_save_interval = 1, pcd_save_interval = -1, pcd_save_type = 0;
+   int pub_scan_num = 1;
+ 
+   StatesGroup imu_propagate, latest_ekf_state;
+ 
++  std::string map_frame = "map";
++  std::string body_frame = "lidar_imu_link";
++  std::string camera_frame = "camera_0_link";
++  std::string pcd_save_path;
++
+   bool new_imu = false, state_update_flg = false, imu_prop_enable = true, ekf_finish_once = false;
+   deque<sensor_msgs::msg::Imu> prop_imu_buffer;
+   sensor_msgs::msg::Imu newest_imu;
+@@ -180,9 +192,8 @@ public:
+   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pubLaserCloudDynDbg;
+   image_transport::Publisher pubImage;
+   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr mavros_pose_publisher;
++  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr save_map_service;
+   rclcpp::TimerBase::SharedPtr imu_prop_timer;
+-  rclcpp::Node::SharedPtr node;
+-
+   int frame_num = 0;
+   double aver_time_consu = 0;
+   double aver_time_icp = 0;
+diff --git a/include/preprocess.h b/include/preprocess.h
+index 501fc32..0d687a9 100755
+--- a/include/preprocess.h
++++ b/include/preprocess.h
+@@ -139,11 +139,23 @@ struct EIGEN_ALIGN16 Point {
+   std::uint8_t line;
+   double timestamp;
+   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
++};
++// Layout without a time field: used when the bag carries offsets under a
++// different name (for example RTK-SLAM's /livox/points `offset_time`).
++struct EIGEN_ALIGN16 PointNoTime {
++  PCL_ADD_POINT4D;
++  float intensity;
++  std::uint8_t tag;
++  std::uint8_t line;
++  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+ };
+   } // namespace mid360_ros
+   POINT_CLOUD_REGISTER_POINT_STRUCT(mid360_ros::Point,
+                                     (float, x, x)(float, y, y)(float, z, z)(float, intensity, intensity)
+                                     (std::uint8_t, tag, tag)(std::uint8_t, line, line)(double, timestamp, timestamp))
++  POINT_CLOUD_REGISTER_POINT_STRUCT(mid360_ros::PointNoTime,
++                                    (float, x, x)(float, y, y)(float, z, z)(float, intensity, intensity)
++                                    (std::uint8_t, tag, tag)(std::uint8_t, line, line))
+ /*****************/
+ class Preprocess
+ {
+@@ -165,6 +177,9 @@ public:
+   
+   double blind, blind_sqr;
+   bool feature_enabled, given_offset_time;
++  // true: compute MID360 per-point offsets from yaw and the 10 Hz scan rate
++  // (FAST-LIO2's approach); false: read the driver's per-point `timestamp`.
++  bool mid360_use_yaw_time = false;
+   std::shared_ptr<rclcpp::Publisher<sensor_msgs::msg::PointCloud2>> pub_full;
+   std::shared_ptr<rclcpp::Publisher<sensor_msgs::msg::PointCloud2>> pub_surf;
+   std::shared_ptr<rclcpp::Publisher<sensor_msgs::msg::PointCloud2>> pub_corn;
+diff --git a/include/voxel_map.h b/include/voxel_map.h
+index 2f28d80..5efe5ef 100644
+--- a/include/voxel_map.h
++++ b/include/voxel_map.h
+@@ -44,6 +44,7 @@ typedef struct VoxelMapConfig
+   double dept_err_;
+   double sigma_num_;
+   bool is_pub_plane_map_;
++  std::string map_frame_;
+ 
+   // config of local map sliding
+   double sliding_thresh;
+diff --git a/package.xml b/package.xml
+index 84a4020..ee5b3c5 100755
+--- a/package.xml
++++ b/package.xml
+@@ -12,7 +12,8 @@
+ 
+   <maintainer email="dev@livoxtech.com">claydergc</maintainer>
+ 
+-  <license>BSD</license>
++  <!-- Upstream <license>BSD</license> is stale; the repository LICENSE is GPL-2.0. -->
++  <license>GPL-2.0-only</license>
+ 
+   <author email="zhangji@cmu.edu">Ji Zhang</author>
+   
+@@ -25,7 +26,10 @@
+   <build_depend>visualization_msgs</build_depend>
+   <build_depend>nav_msgs</build_depend>
+   <build_depend>std_msgs</build_depend>
++  <build_depend>std_srvs</build_depend>
++  <depend>tf2</depend>
+   <build_depend>tf2_ros</build_depend>
++  <depend>tf2_geometry_msgs</depend>
+   <build_depend>pcl_ros</build_depend>
+   <build_depend>pcl_conversions</build_depend>
+   <build_depend>livox_ros_driver2</build_depend>
+@@ -34,14 +38,15 @@
+   <build_depend>cv_bridge</build_depend>
+   <build_depend>image_transport</build_depend>
+   <build_depend>libopencv-dev</build_depend>
++  <depend>fmt</depend>
++  <depend>sophus</depend>
+ 
+   <exec_depend>cv_bridge</exec_depend>
+   <exec_depend>image_transport</exec_depend>
+   <exec_depend>libopencv-dev</exec_depend>
+   <exec_depend>sensor_msgs</exec_depend>
+   <exec_depend>std_msgs</exec_depend>
+-
+-  <member_of_group>rosidl_interface_packages</member_of_group>
++  <exec_depend>std_srvs</exec_depend>
+ 
+   <test_depend>ament_lint_auto</test_depend>
+   <test_depend>ament_lint_common</test_depend>
+diff --git a/src/LIVMapper.cpp b/src/LIVMapper.cpp
+index 4b92dfe..0d366a6 100755
+--- a/src/LIVMapper.cpp
++++ b/src/LIVMapper.cpp
+@@ -13,8 +13,15 @@ which is included as part of this source code package.
+ #include "LIVMapper.h"
+ #include <vikit/camera_loader.h>
+ #include <boost/filesystem.hpp>
++#include <csignal>
++#include <cstdio>
++#include <fstream>
+ 
+ using namespace Sophus;
++
++// Set by main.cpp's signal handler; the run loop exits and lets the mapper
++// be destroyed while the rclcpp context is still valid.
++extern volatile sig_atomic_t g_shutdown_requested;
+ LIVMapper::LIVMapper(rclcpp::Node::SharedPtr &node, std::string node_name, const rclcpp::NodeOptions & options)
+     : node(std::make_shared<rclcpp::Node>(node_name, options)),
+       extT(0, 0, 0),
+@@ -46,7 +53,7 @@ LIVMapper::LIVMapper(rclcpp::Node::SharedPtr &node, std::string node_name, const
+   initializeFiles();
+   initializeComponents(this->node);          // initialize components errors
+   path.header.stamp = this->node->now();
+-  path.header.frame_id = "camera_init";
++  path.header.frame_id = map_frame;
+ }
+ 
+ LIVMapper::~LIVMapper() {}
+@@ -76,6 +83,10 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
+   try_declare.template operator()<std::string>("common.img_topic", "/left_camera/image");
+   try_declare.template operator()<bool>("common.enable_image_processing", false);
+ 
++  try_declare.template operator()<std::string>("frames.map", "map");
++  try_declare.template operator()<std::string>("frames.body", "lidar_imu_link");
++  try_declare.template operator()<std::string>("frames.camera", "camera_0_link");
++
+   try_declare.template operator()<bool>("vio.normal_en", true);
+   try_declare.template operator()<bool>("vio.inverse_composition_en", false);
+   try_declare.template operator()<int>("vio.max_iterations", 5);
+@@ -108,6 +119,7 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
+   try_declare.template operator()<int>("preprocess.scan_line",6);
+   try_declare.template operator()<int>("preprocess.point_filter_num", 3);
+   try_declare.template operator()<bool>("preprocess.feature_extract_enabled", false);
++  try_declare.template operator()<bool>("preprocess.mid360_use_yaw_time", false);
+ 
+   try_declare.template operator()<int>("pcd_save.interval", -1);
+   try_declare.template operator()<bool>("pcd_save.pcd_save_en", false);
+@@ -116,6 +128,7 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
+   try_declare.template operator()<int>("image_save.interval", 1);
+   try_declare.template operator()<bool>("pcd_save.colmap_output_en", false);
+   try_declare.template operator()<double>("pcd_save.filter_size_pcd", 0.5);
++  try_declare.template operator()<std::string>("pcd_save.path", "");
+   try_declare.template operator()<vector<double>>("extrin_calib.extrinsic_T", vector<double>{});
+   try_declare.template operator()<vector<double>>("extrin_calib.extrinsic_R", vector<double>{});
+   try_declare.template operator()<vector<double>>("extrin_calib.Pcl", vector<double>{});
+@@ -136,6 +149,9 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
+   this->node->get_parameter("common.lidar_en", lidar_en);
+   this->node->get_parameter("common.img_topic", img_topic);
+   this->node->get_parameter("common.enable_image_processing", enable_image_processing);
++  this->node->get_parameter("frames.map", map_frame);
++  this->node->get_parameter("frames.body", body_frame);
++  this->node->get_parameter("frames.camera", camera_frame);
+ 
+   this->node->get_parameter("vio.normal_en", normal_en);
+   this->node->get_parameter("vio.inverse_composition_en", inverse_composition_en);
+@@ -171,6 +187,7 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
+   this->node->get_parameter("preprocess.scan_line", p_pre->N_SCANS);
+   this->node->get_parameter("preprocess.point_filter_num", p_pre->point_filter_num);
+   this->node->get_parameter("preprocess.feature_extract_enabled", p_pre->feature_enabled);
++  this->node->get_parameter("preprocess.mid360_use_yaw_time", p_pre->mid360_use_yaw_time);
+ 
+   this->node->get_parameter("pcd_save.interval", pcd_save_interval);
+   this->node->get_parameter("pcd_save.pcd_save_en", pcd_save_en);
+@@ -179,6 +196,7 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
+   this->node->get_parameter("image_save.interval", img_save_interval);
+   this->node->get_parameter("pcd_save.colmap_output_en", colmap_output_en);
+   this->node->get_parameter("pcd_save.filter_size_pcd", filter_size_pcd);
++  this->node->get_parameter("pcd_save.path", pcd_save_path);
+   this->node->get_parameter("extrin_calib.extrinsic_T", extrinT);
+   this->node->get_parameter("extrin_calib.extrinsic_R", extrinR);
+   this->node->get_parameter("extrin_calib.Pcl", cameraextrinT);
+@@ -201,32 +219,48 @@ void LIVMapper::initializeComponents(rclcpp::Node::SharedPtr &node)
+   // cameraextrinT.assign({0.0194384, 0.104689,-0.0251952});
+   // cameraextrinR.assign({0.00610193,-0.999863,-0.0154172,-0.00615449,0.0153796,-0.999863,0.999962,0.00619598,-0.0060598});
+ 
++  if (extrinT.size() != 3 || extrinR.size() != 9)
++    throw std::runtime_error("extrin_calib.extrinsic_T (3) and extrinsic_R (9) are required.");
+   extT << VEC_FROM_ARRAY(extrinT);
+   extR << MAT_FROM_ARRAY(extrinR);
+ 
+   voxelmap_manager->extT_ << VEC_FROM_ARRAY(extrinT);
+   voxelmap_manager->extR_ << MAT_FROM_ARRAY(extrinR);
+ 
+-  if (!vk::camera_loader::loadFromRosNs(this->node, "camera", vio_manager->cam)) throw std::runtime_error("Camera model not correctly specified.");
+-
+-  vio_manager->grid_size = grid_size;
+-  vio_manager->patch_size = patch_size;
+-  vio_manager->outlier_threshold = outlier_threshold;
+-  vio_manager->setImuToLidarExtrinsic(extT, extR);
+-  vio_manager->setLidarToCameraExtrinsic(cameraextrinR, cameraextrinT);
+-  vio_manager->state = &_state;
+-  vio_manager->state_propagat = &state_propagat;
+-  vio_manager->max_iterations = max_iterations;
+-  vio_manager->img_point_cov = IMG_POINT_COV;
+-  vio_manager->normal_en = normal_en;
+-  vio_manager->inverse_composition_en = inverse_composition_en;
+-  vio_manager->raycast_en = raycast_en;
+-  vio_manager->grid_n_width = grid_n_width;
+-  vio_manager->grid_n_height = grid_n_height;
+-  vio_manager->patch_pyrimid_level = patch_pyrimid_level;
+-  vio_manager->exposure_estimate_en = exposure_estimate_en;
+-  vio_manager->colmap_output_en = colmap_output_en;
+-  vio_manager->initializeVIO();
++  slam_mode_ = (img_en && lidar_en) ? LIVO : imu_en ? ONLY_LIO : ONLY_LO;
++
++  // LIO-only runs must not require camera calibration: the upstream code
++  // always loads a camera model and reads Rcl/Pcl without bounds checks.
++  if (img_en)
++  {
++    if (cameraextrinR.size() != 9 || cameraextrinT.size() != 3)
++      throw std::runtime_error("extrin_calib.Rcl (9) and Pcl (3) are required when common.img_en=1.");
++    if (!vk::camera_loader::loadFromRosNs(this->node, "camera", vio_manager->cam))
++      throw std::runtime_error("Camera model not correctly specified.");
++
++    vio_manager->grid_size = grid_size;
++    vio_manager->patch_size = patch_size;
++    vio_manager->outlier_threshold = outlier_threshold;
++    vio_manager->setImuToLidarExtrinsic(extT, extR);
++    vio_manager->setLidarToCameraExtrinsic(cameraextrinR, cameraextrinT);
++    vio_manager->state = &_state;
++    vio_manager->state_propagat = &state_propagat;
++    vio_manager->max_iterations = max_iterations;
++    vio_manager->img_point_cov = IMG_POINT_COV;
++    vio_manager->normal_en = normal_en;
++    vio_manager->inverse_composition_en = inverse_composition_en;
++    vio_manager->raycast_en = raycast_en;
++    vio_manager->grid_n_width = grid_n_width;
++    vio_manager->grid_n_height = grid_n_height;
++    vio_manager->patch_pyrimid_level = patch_pyrimid_level;
++    vio_manager->exposure_estimate_en = exposure_estimate_en;
++    vio_manager->colmap_output_en = colmap_output_en;
++    vio_manager->initializeVIO();
++  }
++  else
++  {
++    RCLCPP_INFO(this->node->get_logger(), "common.img_en=0: LIO-only mode, camera model and Rcl/Pcl are not loaded.");
++  }
+ 
+   p_imu->set_extrinsic(extT, extR);
+   p_imu->set_gyr_cov_scale(V3D(gyr_cov, gyr_cov, gyr_cov));
+@@ -240,8 +274,6 @@ void LIVMapper::initializeComponents(rclcpp::Node::SharedPtr &node)
+   if (!gravity_est_en) p_imu->disable_gravity_est();
+   if (!ba_bg_est_en) p_imu->disable_bias_est();
+   if (!exposure_estimate_en) p_imu->disable_exposure_est();
+-
+-  slam_mode_ = (img_en && lidar_en) ? LIVO : imu_en ? ONLY_LIO : ONLY_LO;
+ }
+ 
+ void LIVMapper::initializeFiles() 
+@@ -298,6 +330,13 @@ void LIVMapper::initializeFiles()
+             }
+         }
+     }
++    // A new mapping session must not inherit a PCD from a previous run.
++    if (pcd_save_en) {
++      const std::string path = pcd_save_path.empty()
++          ? std::string(ROOT_DIR) + "Log/pcd/all_raw_points.pcd"
++          : pcd_save_path;
++      std::remove(path.c_str());
++    }
+     if(colmap_output_en) fout_points.open(std::string(ROOT_DIR) + "Log/Colmap/sparse/0/points3D.txt", std::ios::out);
+     if(pcd_save_en) fout_lidar_pos.open(std::string(ROOT_DIR) + "Log/pcd/lidar_poses.txt", std::ios::out);
+     if(img_save_en) fout_visual_pos.open(std::string(ROOT_DIR) + "Log/image/image_poses.txt", std::ios::out);
+@@ -338,6 +377,9 @@ void LIVMapper::initializeSubscribersAndPublishers(rclcpp::Node::SharedPtr &node
+   pubImuPropOdom = this->node->create_publisher<nav_msgs::msg::Odometry>("/LIVO2/imu_propagate", 10000);
+   imu_prop_timer = this->node->create_wall_timer(0.004s, std::bind(&LIVMapper::imu_prop_callback, this));
+   voxelmap_manager->voxel_map_pub_= this->node->create_publisher<visualization_msgs::msg::MarkerArray>("/planes", 10000);
++  save_map_service = this->node->create_service<std_srvs::srv::Trigger>(
++      "/map_save",
++      std::bind(&LIVMapper::saveMapService, this, std::placeholders::_1, std::placeholders::_2));
+ }
+ 
+ void LIVMapper::jpeg_callback(const sensor_msgs::msg::CompressedImage::SharedPtr msg)
+@@ -646,12 +688,17 @@ void LIVMapper::handleLIO()
+             << _state.bias_a.transpose() << " " << V3D(_state.inv_expo_time, 0, 0).transpose() << " " << feats_undistort->points.size() << std::endl;
+ }
+ 
+-void LIVMapper::savePCD() 
++void LIVMapper::savePCD()
+ {
+-  if (pcd_save_en && (pcl_wait_save->points.size() > 0 || pcl_wait_save_intensity->points.size() > 0) && pcd_save_interval < 0) 
++  if (!pcd_dirty_) return;
++  if (pcd_save_en && (pcl_wait_save->points.size() > 0 || pcl_wait_save_intensity->points.size() > 0) && pcd_save_interval < 0)
+   {
+-    std::string raw_points_dir = std::string(ROOT_DIR) + "Log/pcd/all_raw_points.pcd";
+-    std::string downsampled_points_dir = std::string(ROOT_DIR) + "Log/pcd/all_downsampled_points.pcd";
++    std::string raw_points_dir = pcd_save_path.empty()
++        ? std::string(ROOT_DIR) + "Log/pcd/all_raw_points.pcd"
++        : pcd_save_path;
++    std::string downsampled_points_dir = pcd_save_path.empty()
++        ? std::string(ROOT_DIR) + "Log/pcd/all_downsampled_points.pcd"
++        : pcd_save_path + ".downsampled.pcd";
+     pcl::PCDWriter pcd_writer;
+ 
+     if (img_en)
+@@ -690,16 +737,38 @@ void LIVMapper::savePCD()
+     else
+     {      
+       pcd_writer.writeBinary(raw_points_dir, *pcl_wait_save_intensity);
+-      std::cout << GREEN << "Raw point cloud data saved to: " << raw_points_dir 
++      std::cout << GREEN << "Raw point cloud data saved to: " << raw_points_dir
+                 << " with point count: " << pcl_wait_save_intensity->points.size() << RESET << std::endl;
+     }
++    pcd_dirty_ = false;
+   }
+ }
+ 
+-void LIVMapper::run(rclcpp::Node::SharedPtr &node) 
++void LIVMapper::saveMapService(
++    const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
++    std::shared_ptr<std_srvs::srv::Trigger::Response> response)
++{
++  (void)request;
++
++  const std::string path = pcd_save_path.empty()
++      ? std::string(ROOT_DIR) + "Log/pcd/all_raw_points.pcd"
++      : pcd_save_path;
++  // Do not let a stale file from a previous run turn an empty save into
++  // success.
++  if (pcd_save_en && pcd_dirty_) std::remove(path.c_str());
++  savePCD();
++
++  std::ifstream file(path, std::ios::binary | std::ios::ate);
++  const bool ok = pcd_save_en && file.is_open() && file.tellg() > 0;
++  response->success = ok;
++  response->message = ok ? ("map saved to " + path)
++                         : ("map not saved; check pcd_save_en, pcd_save.interval < 0 and pcd_save.path: " + path);
++}
++
++void LIVMapper::run(rclcpp::Node::SharedPtr &node)
+ {
+   rclcpp::Rate rate(5000);
+-  while (rclcpp::ok()) 
++  while (rclcpp::ok() && !g_shutdown_requested)
+   {
+     rclcpp::spin_some(this->node);
+     if (!sync_packages(LidarMeasures)) 
+@@ -782,7 +851,8 @@ void LIVMapper::imu_prop_callback()
+     posi = imu_propagate.pos_end;
+     vel_i = imu_propagate.vel_end;
+     q = Eigen::Quaterniond(imu_propagate.rot_end);
+-    imu_prop_odom.header.frame_id = "world";
++    imu_prop_odom.header.frame_id = map_frame;
++    imu_prop_odom.child_frame_id = body_frame;
+     imu_prop_odom.header.stamp = newest_imu.header.stamp;
+     imu_prop_odom.pose.pose.position.x = posi.x();
+     imu_prop_odom.pose.pose.position.y = posi.y();
+@@ -1270,7 +1340,7 @@ void LIVMapper::publish_img_rgb(const image_transport::Publisher &pubImage, VIOM
+   cv::Mat img_rgb = vio_manager->img_cp;
+   cv_bridge::CvImage out_msg;
+   out_msg.header.stamp = this->node->get_clock()->now();
+-  // out_msg.header.frame_id = "camera_init";
++  out_msg.header.frame_id = camera_frame;
+   out_msg.encoding = sensor_msgs::image_encodings::BGR8;
+   out_msg.image = img_rgb;
+   pubImage.publish(out_msg.toImageMsg());
+@@ -1332,7 +1402,7 @@ void LIVMapper::publish_frame_world(const rclcpp::Publisher<sensor_msgs::msg::Po
+     pcl::toROSMsg(*pcl_w_wait_pub, laserCloudmsg); 
+   }
+   laserCloudmsg.header.stamp = this->node->get_clock()->now(); //.fromSec(last_timestamp_lidar);
+-  laserCloudmsg.header.frame_id = "camera_init";
++  laserCloudmsg.header.frame_id = map_frame;
+   pubLaserCloudFullRes->publish(laserCloudmsg);
+ 
+   /**************** save map ****************/
+@@ -1349,6 +1419,7 @@ void LIVMapper::publish_frame_world(const rclcpp::Publisher<sensor_msgs::msg::Po
+ 
+   if (pcd_save_en)
+   {
++    pcd_dirty_ = true;
+     static int scan_wait_num = 0;
+ 
+     switch (pcd_save_type)
+@@ -1447,7 +1518,7 @@ void LIVMapper::publish_visual_sub_map(const rclcpp::Publisher<sensor_msgs::msg:
+     sensor_msgs::msg::PointCloud2 laserCloudmsg;
+     pcl::toROSMsg(*sub_pcl_visual_map_pub, laserCloudmsg);
+     laserCloudmsg.header.stamp = this->node->get_clock()->now();
+-    laserCloudmsg.header.frame_id = "camera_init";
++    laserCloudmsg.header.frame_id = map_frame;
+     pubSubVisualMap->publish(laserCloudmsg);
+   }
+ }
+@@ -1465,7 +1536,7 @@ void LIVMapper::publish_effect_world(const rclcpp::Publisher<sensor_msgs::msg::P
+   sensor_msgs::msg::PointCloud2 laserCloudFullRes3;
+   pcl::toROSMsg(*laserCloudWorld, laserCloudFullRes3);
+   laserCloudFullRes3.header.stamp = this->node->get_clock()->now();
+-  laserCloudFullRes3.header.frame_id = "camera_init";
++  laserCloudFullRes3.header.frame_id = map_frame;
+   pubLaserCloudEffect->publish(laserCloudFullRes3);
+ }
+ 
+@@ -1482,8 +1553,8 @@ template <typename T> void LIVMapper::set_posestamp(T &out)
+ 
+ void LIVMapper::publish_odometry(const rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr &pubOdomAftMapped)
+ {
+-  odomAftMapped.header.frame_id = "camera_init";
+-  odomAftMapped.child_frame_id = "aft_mapped";
++  odomAftMapped.header.frame_id = map_frame;
++  odomAftMapped.child_frame_id = body_frame;
+   odomAftMapped.header.stamp = this->node->get_clock()->now(); //.ros::Time()fromSec(last_timestamp_lidar);
+   set_posestamp(odomAftMapped.pose.pose);
+ 
+@@ -1497,14 +1568,14 @@ void LIVMapper::publish_odometry(const rclcpp::Publisher<nav_msgs::msg::Odometry
+   q.setY(geoQuat.y);
+   q.setZ(geoQuat.z);
+   transform.setRotation(q);
+-  br->sendTransform(geometry_msgs::msg::TransformStamped(createTransformStamped(transform, odomAftMapped.header.stamp, "camera_init", "aft_mapped")));
++  br->sendTransform(geometry_msgs::msg::TransformStamped(createTransformStamped(transform, odomAftMapped.header.stamp, map_frame, body_frame)));
+   pubOdomAftMapped->publish(odomAftMapped);
+ }
+ 
+ void LIVMapper::publish_mavros(const rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr &mavros_pose_publisher)
+ {
+   msg_body_pose.header.stamp = this->node->get_clock()->now();
+-  msg_body_pose.header.frame_id = "camera_init";
++  msg_body_pose.header.frame_id = map_frame;
+   set_posestamp(msg_body_pose.pose);
+   mavros_pose_publisher->publish(msg_body_pose);
+ }
+@@ -1513,7 +1584,7 @@ void LIVMapper::publish_path(const rclcpp::Publisher<nav_msgs::msg::Path>::Share
+ {
+   set_posestamp(msg_body_pose.pose);
+   msg_body_pose.header.stamp = this->node->get_clock()->now();
+-  msg_body_pose.header.frame_id = "camera_init";
++  msg_body_pose.header.frame_id = map_frame;
+   path.poses.push_back(msg_body_pose);
+   pubPath->publish(path);
+ }
+\ No newline at end of file
+diff --git a/src/main.cpp b/src/main.cpp
+index 7770749..8f442f9 100755
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1,16 +1,42 @@
++#include <atomic>
++#include <csignal>
++#include <cstdlib>
++#include <iostream>
++#include <memory>
++
+ #include "LIVMapper.h"
+ 
++volatile sig_atomic_t g_shutdown_requested = 0;
++
++static void handle_stop_signal(int)
++{
++  // Only set the flag. shutdown() is called after the mapper is destroyed so
++  // ROS entities are not torn down on an already-invalid context.
++  g_shutdown_requested = 1;
++}
++
+ int main(int argc, char **argv)
+ {
+-  rclcpp::init(argc, argv);
++  rclcpp::InitOptions init_options;
++  init_options.shutdown_on_signal = false;
++  rclcpp::init(argc, argv, init_options, rclcpp::SignalHandlerOptions::None);
++  std::signal(SIGINT, handle_stop_signal);
++  std::signal(SIGTERM, handle_stop_signal);
+   rclcpp::NodeOptions options;
+   options.allow_undeclared_parameters(true);
+   options.automatically_declare_parameters_from_overrides(true);
+-  rclcpp::Node::SharedPtr nh;
+-  image_transport::ImageTransport it_(nh);
+-  LIVMapper mapper(nh, "laserMapping", options);
+-  mapper.initializeSubscribersAndPublishers(nh, it_);
+-  mapper.run(nh);
+-  rclcpp::shutdown();
+-  return 0;
++  {
++    // The mapper creates its own node; use it for image_transport as well so
++    // the process contains exactly one node (launch remaps __node).
++    rclcpp::Node::SharedPtr nh;
++    LIVMapper mapper(nh, "laserMapping", options);
++    image_transport::ImageTransport it_(mapper.node);
++    mapper.initializeSubscribersAndPublishers(mapper.node, it_);
++    mapper.run(mapper.node);
++    // Standalone executable entry point. The upstream mapper destructor
++    // crashes with SIGSEGV after a live session, so exit before it runs.
++    // Remove this if the node is moved into a component container.
++    std::cout.flush();
++    std::_Exit(0);
++  }
+ }
+\ No newline at end of file
+diff --git a/src/preprocess.cpp b/src/preprocess.cpp
+index a9248d7..c041979 100755
+--- a/src/preprocess.cpp
++++ b/src/preprocess.cpp
+@@ -204,34 +204,90 @@ void Preprocess::mid360_handler(const sensor_msgs::msg::PointCloud2::ConstShared
+   pl_corn.clear();
+   pl_full.clear();
+ 
++  // Some MID360 PointCloud2 bags carry no `timestamp` field (for example the
++  // RTK-SLAM /livox/points convention). In that case derive the per-point
++  // offset from yaw and the 10 Hz scan rate, exactly as FAST-LIO2 does.
++  if (mid360_use_yaw_time) {
++    pcl::PointCloud<mid360_ros::PointNoTime> pl_orig;
++    pcl::fromROSMsg(*msg, pl_orig);
++    int plsize = pl_orig.points.size();
++    if (plsize == 0) return;
++    pl_surf.reserve(plsize);
++
++    const double omega_l = 3.61;  // deg/ms at 10 Hz
++    std::vector<bool> is_first(128, true);
++    std::vector<double> yaw_fp(128, 0.0);
++    std::vector<float> time_last(128, 0.0);
++
++    for (int i = 0; i < plsize; ++i) {
++      PointType added_pt;
++      added_pt.normal_x = 0;
++      added_pt.normal_y = 0;
++      added_pt.normal_z = 0;
++      added_pt.x = pl_orig.points[i].x;
++      added_pt.y = pl_orig.points[i].y;
++      added_pt.z = pl_orig.points[i].z;
++      added_pt.intensity = pl_orig.points[i].intensity;
++      added_pt.curvature = 0.0f;
++
++      int layer = pl_orig.points[i].line;
++      if (layer >= 128) continue;
++      double yaw_angle = atan2(added_pt.y, added_pt.x) * 57.29578;
++
++      if (is_first[layer]) {
++        is_first[layer] = false;
++        yaw_fp[layer] = yaw_angle;
++        time_last[layer] = 0.0f;
++        continue;
++      }
++
++      if (yaw_angle <= yaw_fp[layer]) {
++        added_pt.curvature = (yaw_fp[layer] - yaw_angle) / omega_l;
++      } else {
++        added_pt.curvature = (yaw_fp[layer] - yaw_angle + 360.0) / omega_l;
++      }
++      if (added_pt.curvature < time_last[layer]) {
++        added_pt.curvature += 360.0 / omega_l;
++      }
++      time_last[layer] = added_pt.curvature;
++
++      // FAST-LIO2's MID360 handler pushes every valid point in this mode;
++      // keep the same density for the public-bag replay.
++      if (added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z > (blind * blind)) {
++        pl_surf.points.push_back(added_pt);
++      }
++    }
++    return;
++  }
++
+   pcl::PointCloud<mid360_ros::Point> pl_orig;
+   pcl::fromROSMsg(*msg, pl_orig);
+   int plsize = pl_orig.points.size();
+   pl_surf.reserve(plsize);
+-  
+-  // Convert ROS timestamp to seconds (double precision)
+-  double msg_header_time = msg->header.stamp.sec + msg->header.stamp.nanosec * 1e-9;
++  const double header_ns =
++      static_cast<double>(msg->header.stamp.sec) * 1e9 + msg->header.stamp.nanosec;
+ 
+   for (int i = 0; i < plsize; i++) {
+-      // if((pl_orig.points[i].line < num_scans_) && ((pl_orig.points[i].tag & 0x30) == 0x10 || (pl_orig.points[i].tag & 0x30) == 0x00)){
+-          PointType added_pt;
+-
+-          added_pt.normal_x = 0;
+-          added_pt.normal_y = 0;
+-          added_pt.normal_z = 0;
+-          added_pt.x = pl_orig.points[i].x;
+-          added_pt.y = pl_orig.points[i].y;
+-          added_pt.z = pl_orig.points[i].z;
+-          added_pt.intensity = pl_orig.points[i].intensity;
+-          added_pt.curvature = float(pl_orig.points[i].timestamp*1e-9 - msg_header_time)*1e3;  // curvature unit: ms
+-          // std::cout<<"pl_orig.points[i].timestamp: "<<added_pt.curvature<<" "<<pl_orig.points[i].timestamp<<std::endl; 
+-
+-          if (i % point_filter_num == 0) {
+-              if (added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z > (blind * blind)) {
+-                  pl_surf.points.push_back(added_pt);
+-              }
++      PointType added_pt;
++
++      added_pt.normal_x = 0;
++      added_pt.normal_y = 0;
++      added_pt.normal_z = 0;
++      added_pt.x = pl_orig.points[i].x;
++      added_pt.y = pl_orig.points[i].y;
++      added_pt.z = pl_orig.points[i].z;
++      added_pt.intensity = pl_orig.points[i].intensity;
++      // livox_ros_driver2 xfer_format=0 stores the per-point `timestamp` as
++      // absolute device nanoseconds (pub_handler.cpp: pkt.time_stamp +
++      // i * point_interval); header.stamp equals the first point's
++      // base_time. Subtract it to get the offset in ms for PCL curvature.
++      added_pt.curvature = float((pl_orig.points[i].timestamp - header_ns) * 1e-6);
++
++      if (i % point_filter_num == 0) {
++          if (added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z > (blind * blind)) {
++              pl_surf.points.push_back(added_pt);
+           }
+-      // }
++      }
+   }
+ }
+ void Preprocess::l515_handler(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
+diff --git a/src/vio.cpp b/src/vio.cpp
+index 727e813..0ea7d97 100755
+--- a/src/vio.cpp
++++ b/src/vio.cpp
+@@ -15,6 +15,12 @@ which is included as part of this source code package.
+ using namespace Eigen;
+ VIOManager::VIOManager()
+ {
++  // LIO-only mode skips initializeVIO(); the destructor must still be safe.
++  visual_submap = nullptr;
++  cam = nullptr;
++  equidistant_cam = nullptr;
++  state = nullptr;
++  state_propagat = nullptr;
+   // downSizeFilter.setLeafSize(0.2, 0.2, 0.2);
+ }
+ 
+diff --git a/src/voxel_map.cpp b/src/voxel_map.cpp
+index 3dcd32e..f2981d1 100644
+--- a/src/voxel_map.cpp
++++ b/src/voxel_map.cpp
+@@ -64,6 +64,7 @@ void loadVoxelConfig(rclcpp::Node::SharedPtr &node, VoxelMapConfig &voxel_config
+   try_declare.template operator()<bool>("local_map.map_sliding_en", false);
+   try_declare.template operator()<int>("local_map.half_map_size", 100);
+   try_declare.template operator()<double>("local_map.sliding_thresh", 8.0);
++  try_declare.template operator()<std::string>("frames.map", "map");
+ 
+   // get parameter
+   node->get_parameter("publish.pub_plane_en", voxel_config.is_pub_plane_map_);
+@@ -79,6 +80,7 @@ void loadVoxelConfig(rclcpp::Node::SharedPtr &node, VoxelMapConfig &voxel_config
+   node->get_parameter("local_map.map_sliding_en", voxel_config.map_sliding_en);
+   node->get_parameter("local_map.half_map_size", voxel_config.half_map_size);
+   node->get_parameter("local_map.sliding_thresh", voxel_config.sliding_thresh);
++  node->get_parameter("frames.map", voxel_config.map_frame_);
+ }
+ 
+ void VoxelOctoTree::init_plane(const std::vector<pointWithVar> &points, VoxelPlane *plane)
+@@ -867,7 +869,7 @@ void VoxelMapManager::pubSinglePlane(visualization_msgs::msg::MarkerArray &plane
+                                      const float alpha, const Eigen::Vector3d rgb)
+ {
+   visualization_msgs::msg::Marker plane;
+-  plane.header.frame_id = "camera_init";
++  plane.header.frame_id = config_setting_.map_frame_;
+   plane.header.stamp = rclcpp::Time();
+   plane.ns = plane_ns;
+   plane.id = single_plane.id_;

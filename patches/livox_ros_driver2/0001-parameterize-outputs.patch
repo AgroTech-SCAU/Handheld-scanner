@@ -1,8 +1,31 @@
 diff --git a/src/lddc.cpp b/src/lddc.cpp
-index 06195df..f5c30af 100644
+index 06195df..9a53f3c 100644
 --- a/src/lddc.cpp
 +++ b/src/lddc.cpp
-@@ -478,7 +478,7 @@ void Lddc::PublishPclData(const uint8_t index, const uint64_t timestamp, const P
+@@ -26,6 +26,7 @@
+ #include "comm/ldq.h"
+ #include "comm/comm.h"
+ 
++#include <cstdlib>
+ #include <inttypes.h>
+ #include <iostream>
+ #include <iomanip>
+@@ -104,6 +105,14 @@ Lddc::~Lddc() {
+   }
+ #endif
+   std::cout << "lddc destory!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
++#ifdef BUILDING_ROS2
++  // Component-unsafe: lddc.cpp is also built into the shared library and
++  // registered as an rclcpp component. The current launch runs it as a
++  // standalone executable; remove this before loading the node into a
++  // component container. The Livox SDK teardown crashes on normal exit.
++  std::cout.flush();
++  std::_Exit(0);
++#endif
+ }
+ 
+ int Lddc::RegisterLds(Lds *lds) {
+@@ -478,7 +487,7 @@ void Lddc::PublishPclData(const uint8_t index, const uint64_t timestamp, const P
  }
  
  void Lddc::InitImuMsg(const ImuData& imu_data, ImuMsg& imu_msg, uint64_t& timestamp) {
@@ -11,7 +34,7 @@ index 06195df..f5c30af 100644
  
    timestamp = imu_data.time_stamp;
  #ifdef BUILDING_ROS1
-@@ -643,20 +643,16 @@ std::shared_ptr<rclcpp::PublisherBase> Lddc::GetCurrentPublisher(uint8_t handle)
+@@ -643,20 +652,16 @@ std::shared_ptr<rclcpp::PublisherBase> Lddc::GetCurrentPublisher(uint8_t handle)
    uint32_t queue_size = kMinEthPacketQueueSize;
    if (use_multi_topic_) {
      if (!private_pub_[handle]) {
@@ -35,7 +58,7 @@ index 06195df..f5c30af 100644
        queue_size = queue_size * 8; // shared queue size is 256, for all lidars
        global_pub_ = CreatePublisher(transfer_format_, topic_name, queue_size);
      }
-@@ -668,12 +664,8 @@ std::shared_ptr<rclcpp::PublisherBase> Lddc::GetCurrentImuPublisher(uint8_t hand
+@@ -668,12 +673,8 @@ std::shared_ptr<rclcpp::PublisherBase> Lddc::GetCurrentImuPublisher(uint8_t hand
    uint32_t queue_size = kMinEthPacketQueueSize;
    if (use_multi_topic_) {
      if (!private_imu_pub_[handle]) {
@@ -49,7 +72,7 @@ index 06195df..f5c30af 100644
        queue_size = queue_size * 2; // queue size is 64 for only one lidar
        private_imu_pub_[handle] = CreatePublisher(kLivoxImuMsg, topic_name,
            queue_size);
-@@ -681,7 +673,7 @@ std::shared_ptr<rclcpp::PublisherBase> Lddc::GetCurrentImuPublisher(uint8_t hand
+@@ -681,7 +682,7 @@ std::shared_ptr<rclcpp::PublisherBase> Lddc::GetCurrentImuPublisher(uint8_t hand
      return private_imu_pub_[handle];
    } else {
      if (!global_imu_pub_) {
@@ -85,6 +108,23 @@ index 6d146d1..2503ccf 100644
  
  #ifdef BUILDING_ROS1
    bool enable_lidar_bag_;
+diff --git a/src/lds_lidar.h b/src/lds_lidar.h
+index 72e58a0..6b3ff61 100644
+--- a/src/lds_lidar.h
++++ b/src/lds_lidar.h
+@@ -44,8 +44,10 @@ class LdsLidar final : public Lds {
+  public:
+   static LdsLidar *GetInstance(double publish_freq) {
+     printf("LdsLidar *GetInstance\n");
+-    static LdsLidar lds_lidar(publish_freq);
+-    return &lds_lidar;
++    // Leak the singleton: the SDK's static teardown touches spdlog after it
++    // has been shut down and crashes the process on exit.
++    static LdsLidar *lds_lidar = new LdsLidar(publish_freq);
++    return lds_lidar;
+   }
+ 
+   bool InitLdsLidar(const std::string& path_name);
 diff --git a/src/livox_ros_driver2.cpp b/src/livox_ros_driver2.cpp
 index 6dda05f..628e4c2 100644
 --- a/src/livox_ros_driver2.cpp
