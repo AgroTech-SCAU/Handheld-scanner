@@ -112,6 +112,42 @@ rosrun kalibr kalibr_calibrate_imu_camera \
 The IMU noise parameters must come from an Allan-variance run or the IMU
 datasheet; they are not committed here.
 
+## Export to FAST-LIVO2
+
+FAST-LIVO2 expects vikit camera intrinsics, not `CameraInfo`. Export one
+pinhole-equi camera chain entry (default `cam0`) to a gitignored file:
+
+```bash
+python3 tools/calibration/kalibr_camchain_to_fast_livo.py \
+  config/local/quad_calibra-camchain.yaml \
+  --camera cam0 \
+  --output config/local/mf287_cam0_fast_livo.yaml
+```
+
+Pass that file as `camera_config` when `common.img_en` is 1. The converter
+does not invent LiDAR-camera extrinsics: `extrin_calib.Rcl` (9 values, row
+major) and `Pcl` (3 values), plus the time offsets, must come from a separate
+LiDAR-camera calibration and be supplied through `calibration_config`. The
+convention is `p_camera = Rcl * p_lidar + Pcl`; supplying the inverse will
+silently degrade or break the visual update.
+`calibration_config` uses this shape (replace every placeholder with a
+measured value; document the calibration run that produced it):
+
+```yaml
+/**:
+  ros__parameters:
+    extrin_calib:
+      Rcl: [r00, r01, r02,
+            r10, r11, r12,
+            r20, r21, r22]
+      Pcl: [tx, ty, tz]
+    time_offset:
+      imu_time_offset: <seconds>
+      img_time_offset: <seconds>
+      lidar_time_offset: <seconds>
+      exposure_time_init: <seconds>
+```
+
 ## Data
 
 Kalibr reads ROS 1 bags. Record with the SDK's ROS 1 capture node, or record a

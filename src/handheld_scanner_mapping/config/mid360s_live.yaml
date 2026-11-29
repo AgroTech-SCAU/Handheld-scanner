@@ -1,59 +1,127 @@
 /**:
   ros__parameters:
     # Live profile for the Handheld-scanner MID360S.
-    # Inputs come from handheld_scanner_lidar on the stable topics.
+# Keep in sync with public_mid360_pointcloud2.yaml; only the input topics,
+# yaw-time source, dense output and sequence name differ.
+    # Inputs come from handheld_scanner_lidar and handheld_scanner_camera on
+    # the stable topics. Visual mode is gated by calibration, see below.
     frames:
       map: map
       body: lidar_imu_link
+      camera: camera_0_link
 
     common:
+      img_topic: /sensors/camera/cam0/image_raw
       lid_topic: /sensors/lidar/points
       imu_topic: /sensors/lidar/imu
-      time_sync_en: false
-      time_offset_lidar_to_imu: 0.0
+      # LIO-only by default. Set to 1 only after measured camera intrinsics,
+      # LiDAR-camera extrinsics and the camera/LiDAR time mapping exist.
+      img_en: 0
+      lidar_en: 1
+      ros_driver_bug_fix: false
+      enable_image_processing: false
 
-    preprocess:
-      lidar_type: 4
-      scan_line: 4
-      blind: 0.5
-      # MID360 handler derives offsets from yaw/scan_rate; it does not read the
-      # per-point timestamp field, so timestamp_unit has no effect here.
-      timestamp_unit: 3
-      scan_rate: 10
-
-    feature_extract_enable: false
-    # Not read by the MID360 handler; kept for parity with the upstream profile.
-    point_filter_num: 3
-    max_iteration: 3
-    filter_size_surf: 0.5
-    filter_size_map: 0.5
-    cube_side_length: 1000.0
-    runtime_pos_log_enable: false
-
-    mapping:
-      acc_cov: 0.1
-      gyr_cov: 0.1
-      b_acc_cov: 0.0001
-      b_gyr_cov: 0.0001
-      fov_degree: 360.0
-      det_range: 100.0
-      extrinsic_est_en: true
+    extrin_calib:
       # EVALUATION SEED from the pinned upstream MID360 profile.
       # Not a measured LiDAR-to-IMU calibration; replace before acceptance.
       extrinsic_T: [-0.011, -0.02329, 0.04412]
       extrinsic_R: [1.0, 0.0, 0.0,
                     0.0, 1.0, 0.0,
                     0.0, 0.0, 1.0]
+      # Rcl/Pcl are deliberately absent. Supply them through the launch
+      # argument calibration_config when img_en: 1; never commit guessed values.
+
+    time_offset:
+      # All zero until the scanner mainboard trigger/PPS chain is verified.
+      # These are not measurements and must be replaced from calibration.
+      imu_time_offset: 0.0
+      img_time_offset: 0.0
+      lidar_time_offset: 0.0
+      exposure_time_init: 0.0
+
+    preprocess:
+      point_filter_num: 3
+      filter_size_surf: 0.5
+      # 7 = MID360 PointCloud2 handler in the pinned FAST-LIVO2 port.
+      lidar_type: 7
+      scan_line: 4
+      blind: 0.5
+      feature_extract_enabled: false
+      # The pinned livox_ros_driver2 publishes `timestamp` as absolute device
+      # ns; the patched handler subtracts header.stamp to get the offset.
+      mid360_use_yaw_time: false
+
+    vio:
+      max_iterations: 5
+      outlier_threshold: 1000
+      img_point_cov: 100
+      patch_size: 8
+      patch_pyrimid_level: 4
+      normal_en: true
+      raycast_en: false
+      inverse_composition_en: false
+      exposure_estimate_en: true
+      inv_expo_cov: 0.1
+
+    imu:
+      imu_en: true
+      imu_int_frame: 30
+      acc_cov: 0.5
+      gyr_cov: 0.3
+      gravity_est_en: true
+      ba_bg_est_en: true
+
+    lio:
+      # The LIO ICP loop reads lio.min_iterations (not lio.max_iterations,
+      # which the upstream sample config carries but the code never reads).
+      min_iterations: 5
+      dept_err: 0.02
+      beam_err: 0.05
+      min_eigen_value: 0.0025
+      voxel_size: 0.5
+      max_layer: 2
+      max_points_num: 50
+      layer_init_num: [5, 5, 5, 5, 5]
+      sigma_num: 3.0
+
+    local_map:
+      map_sliding_en: false
+      half_map_size: 100
+      sliding_thresh: 8.0
 
     publish:
-      path_en: true
-      effect_map_en: false
-      map_en: true
-      scan_publish_en: true
-      dense_publish_en: false
-      scan_bodyframe_pub_en: true
+      # Keep the live N100 load bounded; the offline profile can enable dense
+      # output for map-quality checks.
+      dense_map_en: false
+      pub_effect_point_en: false
+      pub_plane_en: false
+      pub_scan_num: 1
+      blind_rgb_points: 0.0
+
+    uav:
+      imu_rate_odom: false
+      gravity_align_en: false
+
+    evo:
+      seq_name: "handheld_scanner"
+      pose_output_en: false
 
     pcd_save:
-      # Required by the /mapping/save service.
+      # Written on clean shutdown. The launch file overrides `path`.
+      # interval -1 accumulates the whole session in RAM; for the 30-min N100
+      # acceptance run prefer a bounded capture or a positive interval
+      # (chunked). The /mapping/save service requires interval -1.
       pcd_save_en: true
+      type: 0
+      colmap_output_en: false
+      filter_size_pcd: 0.15
       interval: -1
+      path: ""
+
+    image_save:
+      img_save_en: false
+      interval: 1
+
+    debug:
+      plot_time: -10.0
+      frame_cnt: 6

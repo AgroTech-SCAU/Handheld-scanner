@@ -1,15 +1,7 @@
 schema_version: 1
 
-# Vendor defaults that the adapters override through driver parameters. Once
-# the lidar or camera adapter is running these names are not published;
-# application code must use stable_topics. data_cap still creates six
-# publishers; /cam4 and /cam5 stay silent on the four-camera MF287.
-vendor_inputs:
-  mid360s_points: /livox/lidar
-  mid360s_imu: /livox/imu
-  mf287_images: "/cam{index}/image_raw"        # index 0..5
-  mf287_temperatures: "/cam{index}/temperature"
-  mf287_imu: /imu0
+# Vendor defaults live in each adapter's config/adapter_contract.yaml.
+# Application code must consume the stable_topics below.
 
 stable_topics:
   lidar_points: /sensors/lidar/points
@@ -41,6 +33,19 @@ stable_topics:
   diagnostics: /diagnostics
 
 mapping_outputs:
+  # Emitted by the shipped LIO-only profiles.
   odometry: /localization/lio/odometry
   path: /localization/lio/path
   registered_cloud: /mapping/cloud_registered
+
+mapping_diagnostics:
+  # Optional/disabled in the shipped profiles. Names are frozen only if a
+  # profile turns the corresponding publisher on.
+  laser_map: /mapping/laser_map            # publisher exists; upstream never publishes it
+  cloud_effected: /mapping/cloud_effected  # only when publish.pub_effect_point_en
+  cloud_visual_sub_map: /mapping/cloud_visual_sub_map  # publisher exists; call site unused upstream
+  imu_propagate: /localization/lio/imu_propagate       # only when uav.imu_rate_odom
+  debug_prefix: /mapping/debug/
+
+mapping_services:
+  save: /mapping/save   # std_srvs/Trigger; patched FAST-LIVO2 /map_save remap

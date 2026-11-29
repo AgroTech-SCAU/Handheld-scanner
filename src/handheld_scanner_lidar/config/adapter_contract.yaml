@@ -2,7 +2,7 @@ schema_version: 1
 device: lidar
 
 # ── 1. Upstream requirements ────────────────────────────────────────────────
-# Frozen. These describe what the consumers (FAST-LIO2, diagnostics, bags)
+# Frozen. These describe what the consumers (FAST-LIVO2, diagnostics, bags)
 # actually parse. They must not change when the LiDAR model changes; only the
 # adapter section below is rewritten.
 required_output:
@@ -10,16 +10,17 @@ required_output:
     topic: /sensors/lidar/points
     type: sensor_msgs/msg/PointCloud2
     frame_id: lidar_link
-    # Field-level requirement: FAST-LIO2's MID360 handler deserializes the
-    # LivoxPointXyzitl layout: x, y, z, intensity, tag, line. The driver also
-    # publishes a `timestamp` field (absolute device nanoseconds); the current
-    # consumer ignores it. A PointCloud2 with a different layout is accepted
-    # by type checkers and then parsed incorrectly.
+    # Field-level requirement: FAST-LIVO2's MID360 handler deserializes the
+    # LivoxPointXyzitl layout: x, y, z, intensity, tag, line, timestamp. The
+    # driver writes `timestamp` as absolute device nanoseconds; header.stamp
+    # equals the first point's base_time. Consumers must subtract header.stamp
+    # before using it as a per-point offset. A PointCloud2 with a different
+    # layout or timestamp semantics is accepted by type checkers and parsed wrong.
     fields: [x, y, z, intensity, tag, line, timestamp]
     units: m
     time:
       header: device_time_ns        # Livox base_time, not host receive time
-      per_point: timestamp          # offset_time in ns relative to header base_time
+      per_point: timestamp          # absolute device ns; offset = timestamp - header.stamp
       host_sync: unverified         # no PTP/GNSS confirmation yet
     qos: reliable                   # publisher is reliable; consumer uses SensorDataQoS
   - name: imu
@@ -31,7 +32,7 @@ required_output:
     time:
       header: device_time_ns
       host_sync: unverified
-    # FAST-LIO2 subscribes with the default (reliable) QoS; a best-effort
+    # FAST-LIVO2 subscribes with the default (reliable) QoS; a best-effort
     # publisher would be silently dropped.
     qos: reliable
 
@@ -79,7 +80,8 @@ adapter:
 
   assumptions:
     - PointCloud2 field layout is LivoxPointXyzitl (x, y, z, intensity, tag,
-      line) plus an extra `timestamp` field, matching FAST-LIO2 lidar_type 4.
+      line) plus an absolute device-ns `timestamp`, matching FAST-LIVO2
+      lidar_type 7 after subtracting header.stamp.
     - IMU axes are the MID360S factory definition; no axis transform applied.
     - Both outputs carry the device timebase, not host receive time.
     - multi_topic is 0; with 1 the driver appends _<ip> to both topic names
@@ -92,7 +94,8 @@ adapter:
       in `livox_frame` and `frame_id` only affects the point cloud.
     - xfer_format 1 (CustomMsg) breaks the stable contract. If the driver must
       run in that mode, add a converter inside this package that writes
-      offset_time into the timestamp field before publishing the stable topic.
+      absolute device time (base_time + offset_time, ns) into the timestamp
+      field before publishing the stable topic.
     - Device timebase sync with the host and IMU axis order are not yet
       verified on hardware.
 

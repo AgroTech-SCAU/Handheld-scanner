@@ -84,11 +84,15 @@ running elsewhere — the USB device is exclusive.
 
 ## Visual fusion (v0.5)
 
-`docs/05_development_roadmap.md` P3.4 plans FAST-LIVO2 or an equivalent
-LiDAR-inertial-visual pipeline. That consumer needs one image stream plus
-`CameraInfo`; which of cam0..3 becomes the visual primary is not decided yet,
-and the other streams are not its input. The four-stream contract above stays
-in place so the choice can be made without republishing the driver.
+The mapping adapter is now FAST-LIVO2, but its visual mode is gated
+(`handheld_scanner_mapping/config/mid360s_live.yaml`, `common.img_en: 0`).
+When enabled it consumes one raw image stream — currently
+`/sensors/camera/cam0/image_raw` — plus vikit camera intrinsics supplied from
+`config/local/`, not `CameraInfo`. Which of cam0..3 becomes the visual primary
+is still open, and the other streams are not its input. The four-stream
+contract above stays in place so the choice can be made without republishing
+the driver. Enabling `img_en` also requires a measured LiDAR-camera extrinsic
+and a verified camera/LiDAR time mapping.
 
 ## Decoupling boundaries
 

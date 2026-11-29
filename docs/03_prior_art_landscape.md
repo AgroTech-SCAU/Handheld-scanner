@@ -137,7 +137,7 @@
 
 - 来源：[论文](https://arxiv.org/abs/2107.06829)、[官方代码](https://github.com/hku-mars/FAST_LIO)
 - 技术：原始点直接 scan-to-map，迭代误差状态 Kalman 滤波，增量 ikd-Tree；适合 Livox 非重复扫描雷达。
-- 可用性：是本项目模式 B 的高匹配基线；官方主线长期以 ROS1 为核心，ROS2主要依赖社区移植。
+- 可用性：是本项目模式 B 的高匹配基线；官方主线长期以 ROS1 为核心，ROS2主要依赖社区移植。项目 v0.2 曾接入 `Ericsii/FAST_LIO_ROS2`，现已切换为 4.3 的 FAST-LIVO2 LIO-only 模式。
 - 局限：本身没有视觉、GNSS全局约束和完善回环，长期地图仍需上层后端。
 
 ### 4.2 LIO-SAM
@@ -149,10 +149,10 @@
 
 ### 4.3 FAST-LIVO2
 
-- 来源：[官方代码](https://github.com/hku-mars/FAST-LIVO2)、[ROS2社区移植](https://github.com/U-AMC/FAST-LIVO2-ROS2)
+- 来源：[官方代码](https://github.com/hku-mars/FAST-LIVO2)、[本项目固定的ROS2移植](https://github.com/Rhymer-Lcy/FAST-LIVO2-ROS2-MID360-Fisheye)
 - 技术：直接 LiDAR-惯性-视觉紧耦合里程计，利用点云几何和图像光度约束，支持鱼眼 equidistant 相机模型，可生成彩色地图。
 - 相似点：对应本项目模式 C，是主算法候选。
-- 差异/风险：上游主线以 ROS1 为主，通常消费一路图像；四目紧耦合需要二次开发，ROS2移植需要自行维护。
+- 差异/风险：上游主线以 ROS1 为主，通常消费一路图像；四目紧耦合需要二次开发，ROS2移植需要自行维护。本项目已冻结该移植（含 `rpg_vikit_ros2_fisheye`）用于 v0.2 LIO-only 建图，`img_en: 1` 的视觉模式仍待相机/LiDAR 标定与时间链路。
 
 ### 4.4 R3LIVE / R3LIVE++
 

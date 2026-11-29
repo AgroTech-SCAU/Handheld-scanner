@@ -91,11 +91,12 @@ LiDAR:
 
 - **Point layout.** `required_output` still describes the Livox
   `LivoxPointXyzitl` layout (`x, y, z, intensity, tag, line, timestamp`).
-  FAST-LIO2's `lidar_type: 4` handler parses exactly that layout, so a
-  PointCloud2 with different fields is accepted by type checkers and then
-  parsed incorrectly. A non-Livox LiDAR must either publish the same fields
-  through a converter in this package, or come with a matching consumer
-  handler in mapping.
+  FAST-LIVO2's `lidar_type: 7` MID360 handler parses exactly that layout and
+  interprets `timestamp` as absolute device ns (offset = timestamp -
+  `header.stamp`), so a PointCloud2 with different fields or relative
+  timestamps is accepted by type checkers and then parsed incorrectly. A
+  non-Livox LiDAR must either publish the same fields through a converter in
+  this package, or come with a matching consumer handler in mapping.
 - **Driver parameters.** `pointcloud_topic`, `imu_topic` and `imu_frame_id`
   exist only through
   `patches/livox_ros_driver2/0001-parameterize-outputs.patch`. A different

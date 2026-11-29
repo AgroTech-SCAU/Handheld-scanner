@@ -44,7 +44,7 @@ Handheld-scanner/
 │   ├── handheld_scanner_description/ # 最终坐标系与标定契约
 │   ├── handheld_scanner_lidar/       # 型号无关雷达适配（当前 MID360S）
 │   ├── handheld_scanner_camera/      # 型号无关相机适配（当前 MF287）
-│   ├── handheld_scanner_mapping/     # FAST-LIO2选型与输出契约
+│   ├── handheld_scanner_mapping/     # FAST-LIVO2适配与输出契约
 │   ├── handheld_scanner_bringup/     # 唯一整机启动入口
 │   ├── handheld_scanner_timesync/    # 时间同步板只读状态轮询
 │   └── vendor/                       # 固定提交的第三方依赖
@@ -57,7 +57,7 @@ Handheld-scanner/
 
 ## 当前迭代
 
-原型验证阶段的第一个子阶段是`v0.2雷达惯导建图`：先接入MID360S点云和内置IMU，再跑通FAST-LIO2基础建图。四目、标定、视觉融合、GNSS定位和农业场景按 P3.1–P3.6 顺序进入；Scanner Mainboard、结构与产品化修改放到阶段四，避免同时调试所有链路。
+原型验证阶段的第一个子阶段是`v0.2雷达惯导建图`：先接入MID360S点云和内置IMU，用FAST-LIVO2的LIO-only模式跑通基础建图。FAST-LIVO2的视觉模式（`common.img_en: 1`）仍以相机内参、LiDAR-Camera外参和相机/LiDAR时间链路为门槛，当前默认关闭；四目、标定、GNSS定位和农业场景仍按 P3.1–P3.6 顺序进入。Scanner Mainboard、结构与产品化修改放到阶段四，避免同时调试所有链路。
 
 基础构建：
 
@@ -77,7 +77,7 @@ source install/setup.bash
 ./tools/download_public_mid360.sh
 
 bag=$(find datasets/public/driving_slam_mid360/extracted -name metadata.yaml -printf '%h\n' -quit)
-./tools/run_offline_lio.sh "$bag"
+./tools/run_offline_livo.sh "$bag"
 ```
 
 公开数据配置仅用于算法链路验证，不是Handheld-scanner实机外参。
@@ -89,6 +89,9 @@ ros2 launch handheld_scanner_bringup handheld_scanner.launch.py \
   enable_lidar:=true enable_mapping:=true \
   device_config:=/absolute/path/to/verified_mid360s.json
 ```
+
+默认 `mapping_config`（`mid360s_live.yaml`）为 LIO-only。启用视觉模式时，除把 `img_en` 改为 1 外，还必须传入测量得到的
+`camera_config`（Kalibr pinhole-equi 内参）和 `calibration_config`（`extrin_calib.Rcl/Pcl` 与时间偏移）；launch 会在缺少文件时拒绝启动。不要把内参或外参猜值写进版本库。
 
 雷达和相机也可以单独测试，只依赖各自的 vendor 驱动：
 
