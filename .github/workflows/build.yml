@@ -43,6 +43,16 @@ jobs:
             bash -lc '
               set -euo pipefail
 
+              # The baseline was captured from an amd64/x86_64 board.  Fail
+              # loudly if a future runner or image changes architecture rather
+              # than silently validating a different target.
+              arch="$(dpkg --print-architecture)"
+              machine="$(uname -m)"
+              if [[ "${arch}" != "amd64" || "${machine}" != "x86_64" ]]; then
+                echo "expected amd64/x86_64 (agt baseline), got ${arch}/${machine}" >&2
+                exit 1
+              fi
+
               # The checkout is owned by the runner user while the container
               # runs as root; let git inspect it and the imported vendor repos.
               git config --global --add safe.directory "*"
