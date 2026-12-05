@@ -1,7 +1,9 @@
 name: build
 
-# Real colcon build on a GitHub-hosted runner, using the same Ubuntu/ROS
-# combination as the agt industrial PC (Ubuntu 22.04 + ROS 2 Humble).
+# Real colcon build on a GitHub-hosted runner, inside the official ROS 2
+# Humble image (Ubuntu 22.04).  The container avoids the runner image's
+# pre-installed Microsoft/.NET packages, whose libunwind version conflicts
+# with libgoogle-glog-dev from the Ubuntu archive.
 #
 # This does not replace the static environment contract check; it catches
 # compile/link errors, vendor-patch failures and post-build adapter checks
@@ -20,7 +22,7 @@ concurrency:
 
 jobs:
   colcon:
-    name: colcon build (ubuntu-22.04 / ROS 2 Humble)
+    name: colcon build (ROS 2 Humble container)
     runs-on: ubuntu-22.04
     timeout-minutes: 60
 
@@ -28,43 +30,49 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up ROS 2 Humble
-        uses: ros-tooling/setup-ros@v0.7
-        with:
-          required-ros-distributions: humble
+      - name: Pull ROS 2 Humble image
+        run: docker pull ros:humble
 
-      - name: Install build dependencies
+      - name: Build and test in ROS 2 Humble container
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake git pkg-config \
-            libapr1-dev libaprutil1-dev libboost-all-dev libceres-dev \
-            libeigen3-dev libfmt-dev libgoogle-glog-dev libomp-dev \
-            libopencv-dev libpcl-dev libusb-1.0-0-dev libv4l-dev \
-            libyaml-cpp-dev \
-            python3-colcon-common-extensions python3-pytest \
-            python3-rosdep python3-serial python3-vcstool python3-yaml \
-            ros-humble-cv-bridge ros-humble-image-transport \
-            ros-humble-pcl-conversions ros-humble-pcl-ros \
-            ros-humble-rosbag2 ros-humble-sophus \
-            ros-humble-tf2-geometry-msgs ros-humble-tf2-ros
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/ws" \
+            -w /ws \
+            -e DEBIAN_FRONTEND=noninteractive \
+            ros:humble \
+            bash -lc '
+              set -euo pipefail
 
-      - name: Import pinned vendor sources
-        run: ./tools/import_dependencies.sh
+              # The checkout is owned by the runner user while the container
+              # runs as root; let git inspect it and the imported vendor repos.
+              git config --global --add safe.directory "*"
 
-      - name: Build Livox SDK2
-        run: ./tools/build_livox_sdk2.sh
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential cmake git pkg-config \
+                libapr1-dev libaprutil1-dev libboost-all-dev libceres-dev \
+                libeigen3-dev libfmt-dev libgoogle-glog-dev libomp-dev \
+                libopencv-dev libpcl-dev libusb-1.0-0-dev \
+                libyaml-cpp-dev \
+                python3-colcon-common-extensions python3-pytest \
+                python3-rosdep python3-serial python3-vcstool python3-yaml \
+                ros-humble-cv-bridge ros-humble-image-transport \
+                ros-humble-pcl-conversions ros-humble-pcl-ros \
+                ros-humble-rosbag2 ros-humble-sophus \
+                ros-humble-tf2-geometry-msgs ros-humble-tf2-ros
 
-      - name: Build workspace
-        run: ./tools/build_workspace.sh
+              ./tools/import_dependencies.sh
+              ./tools/build_livox_sdk2.sh
+              ./tools/build_workspace.sh
 
-      - name: Run unit tests
-        run: |
-          source /opt/ros/humble/setup.bash
-          source install/setup.bash
-          colcon test --base-paths src --packages-select handheld_scanner_timesync \
-            --event-handlers console_direct+
-          colcon test-result --verbose
+              set +u
+              source /opt/ros/humble/setup.bash
+              source install/setup.bash
+              set -u
+              colcon test --base-paths src --packages-select handheld_scanner_timesync \
+                --event-handlers console_direct+
+              colcon test-result --verbose
+            '
 
       - name: Upload colcon logs on failure
         if: failure()
