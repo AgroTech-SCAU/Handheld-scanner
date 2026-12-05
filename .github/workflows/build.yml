@@ -1,0 +1,93 @@
+name: build
+
+# Real colcon build on a GitHub-hosted runner, inside the official ROS 2
+# Humble image (Ubuntu 22.04).  The container avoids the runner image's
+# pre-installed Microsoft/.NET packages, whose libunwind version conflicts
+# with libgoogle-glog-dev from the Ubuntu archive.
+#
+# This does not replace the static environment contract check; it catches
+# compile/link errors, vendor-patch failures and post-build adapter checks
+# that the contract check cannot see.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  colcon:
+    name: colcon build (ROS 2 Humble container)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Pull ROS 2 Humble image
+        run: docker pull ros:humble
+
+      - name: Build and test in ROS 2 Humble container
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/ws" \
+            -w /ws \
+            -e DEBIAN_FRONTEND=noninteractive \
+            ros:humble \
+            bash -lc '
+              set -euo pipefail
+
+              # The baseline was captured from an amd64/x86_64 board.  Fail
+              # loudly if a future runner or image changes architecture rather
+              # than silently validating a different target.
+              arch="$(dpkg --print-architecture)"
+              machine="$(uname -m)"
+              if [[ "${arch}" != "amd64" || "${machine}" != "x86_64" ]]; then
+                echo "expected amd64/x86_64 (agt baseline), got ${arch}/${machine}" >&2
+                exit 1
+              fi
+
+              # The checkout is owned by the runner user while the container
+              # runs as root; let git inspect it and the imported vendor repos.
+              git config --global --add safe.directory "*"
+
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential cmake git pkg-config \
+                libapr1-dev libaprutil1-dev libboost-all-dev libceres-dev \
+                libeigen3-dev libfmt-dev libgoogle-glog-dev libomp-dev \
+                libopencv-dev libpcl-dev libusb-1.0-0-dev \
+                libyaml-cpp-dev \
+                python3-colcon-common-extensions python3-pytest \
+                python3-rosdep python3-serial python3-vcstool python3-yaml \
+                ros-humble-cv-bridge ros-humble-image-transport \
+                ros-humble-pcl-conversions ros-humble-pcl-ros \
+                ros-humble-rosbag2 ros-humble-sophus \
+                ros-humble-tf2-geometry-msgs ros-humble-tf2-ros
+
+              ./tools/import_dependencies.sh
+              ./tools/build_livox_sdk2.sh
+              ./tools/build_workspace.sh
+
+              set +u
+              source /opt/ros/humble/setup.bash
+              source install/setup.bash
+              set -u
+              colcon test --base-paths src --packages-select handheld_scanner_timesync \
+                --event-handlers console_direct+
+              colcon test-result --verbose
+            '
+
+      - name: Upload colcon logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: colcon-logs
+          path: log/
+          if-no-files-found: ignore

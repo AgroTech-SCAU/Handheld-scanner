@@ -1,0 +1,46 @@
+name: environment-contract
+
+# Static review of changes against the industrial-PC environment baseline.
+# It runs on GitHub-hosted runners and never needs the board to be online.
+#
+# The check fails when a PR introduces a dependency, version pin, udev alias
+# or ROS target that the recorded board cannot satisfy.  Findings are emitted
+# as GitHub annotations and as a workflow step summary.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: environment-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: board environment contract
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install checker dependencies
+        run: |
+          python3 -m pip install --disable-pip-version-check --quiet pyyaml pytest
+
+      - name: Validate repository against board baseline
+        run: python3 tools/check_environment_contract.py --github
+
+      - name: Test the contract checker
+        run: python3 -m pytest -q tools/board/tests

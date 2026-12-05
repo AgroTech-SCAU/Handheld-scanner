@@ -12,6 +12,7 @@
 - [高集成整机研发基准（当前有效）](docs/04_integrated_scanner_rnd_baseline.md)
 - [全项目研发流程（当前执行计划）](docs/05_development_roadmap.md)
 - [硬件部署清单](docs/06_hardware_deployment_checklist.md)
+- [工控板环境基线（agt）](docs/environment/board_agt.md)
 
 管理人确认的高集成整机、统一STM32时间主干、独立BMS安全域与Scanner Mainboard路线，以`04_integrated_scanner_rnd_baseline.md`版本0.4为当前最高优先级研发基准。硬件型号与接口未核验前可以通过开发板、示波器和软件完成EVT-0验证，但开发板拼接不得作为EVT-1首版整机交付，也不得直接进入结构开模或产品式PCB定板。
 

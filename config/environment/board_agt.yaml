@@ -1,0 +1,547 @@
+schema_version: 1
+profile: board_agt
+provenance:
+  captured_at: '2026-12-05T14:23:14+08:00'
+  collector: tools/board/collect_environment.py
+  collector_version: 1
+  collector_sha256: 3e99e0365b833139e506ff8ed0d4f4da28355e1b5a12be9f111fd584476fda44
+  method: local read-only capture on the board
+  source_commit: 276f6a7843b3631f61c9987f4af15cb9495f90dd
+  sensors_attached_at_capture: false
+host:
+  hostname: agt
+  os_pretty_name: Ubuntu 22.04.5 LTS
+  os_version_id: '22.04'
+  os_codename: jammy
+  kernel_release: 6.8.0-149-generic
+  kernel_arch: x86_64
+  cpu_model: Intel(R) Core(TM) i5-8257U CPU @ 1.40GHz
+  cpu_threads: 8
+  memory_total_kib: 16230024
+  swap_total_kib: 2097148
+  timezone: Asia/Shanghai
+  locale: zh_CN.UTF-8
+  ntp: 'yes'
+storage:
+  root:
+    device: /dev/nvme0n1p2
+    fstype: ext4
+    size: 233.2G
+    available: 200.3G
+network:
+  interfaces:
+  - name: enp1s0
+    state: up
+    mac: e4:3a:6e:92:4b:d4
+    ipv4:
+    - 10.42.0.127
+  - name: enp2s0
+    state: down
+    mac: e4:3a:6e:89:7e:12
+    ipv4: []
+  primary:
+    name: enp1s0
+    state: up
+    mac: e4:3a:6e:92:4b:d4
+    ipv4:
+    - 10.42.0.127
+  default_route:
+    gateway: 10.42.0.1
+    device: enp1s0
+  dns:
+  - 10.42.0.1
+ros:
+  distro: humble
+  version: '2'
+  install_prefix: /opt/ros/humble
+  python_version: '3'
+  package_count: 276
+  packages:
+  - action_msgs
+  - action_tutorials_cpp
+  - action_tutorials_interfaces
+  - action_tutorials_py
+  - actionlib_msgs
+  - ament_cmake
+  - ament_cmake_auto
+  - ament_cmake_copyright
+  - ament_cmake_core
+  - ament_cmake_cppcheck
+  - ament_cmake_cpplint
+  - ament_cmake_export_definitions
+  - ament_cmake_export_dependencies
+  - ament_cmake_export_include_directories
+  - ament_cmake_export_interfaces
+  - ament_cmake_export_libraries
+  - ament_cmake_export_link_flags
+  - ament_cmake_export_targets
+  - ament_cmake_flake8
+  - ament_cmake_gen_version_h
+  - ament_cmake_gmock
+  - ament_cmake_gtest
+  - ament_cmake_include_directories
+  - ament_cmake_libraries
+  - ament_cmake_lint_cmake
+  - ament_cmake_pep257
+  - ament_cmake_pytest
+  - ament_cmake_python
+  - ament_cmake_ros
+  - ament_cmake_target_dependencies
+  - ament_cmake_test
+  - ament_cmake_uncrustify
+  - ament_cmake_version
+  - ament_cmake_xmllint
+  - ament_copyright
+  - ament_cppcheck
+  - ament_cpplint
+  - ament_flake8
+  - ament_index_cpp
+  - ament_index_python
+  - ament_lint
+  - ament_lint_auto
+  - ament_lint_cmake
+  - ament_lint_common
+  - ament_package
+  - ament_pep257
+  - ament_uncrustify
+  - ament_xmllint
+  - angles
+  - builtin_interfaces
+  - class_loader
+  - common_interfaces
+  - composition
+  - composition_interfaces
+  - console_bridge_vendor
+  - cv_bridge
+  - demo_nodes_cpp
+  - demo_nodes_cpp_native
+  - demo_nodes_py
+  - depthimage_to_laserscan
+  - desktop
+  - diagnostic_msgs
+  - domain_coordinator
+  - dummy_map_server
+  - dummy_robot_bringup
+  - dummy_sensors
+  - eigen3_cmake_module
+  - example_interfaces
+  - examples_rclcpp_minimal_action_client
+  - examples_rclcpp_minimal_action_server
+  - examples_rclcpp_minimal_client
+  - examples_rclcpp_minimal_composition
+  - examples_rclcpp_minimal_publisher
+  - examples_rclcpp_minimal_service
+  - examples_rclcpp_minimal_subscriber
+  - examples_rclcpp_minimal_timer
+  - examples_rclcpp_multithreaded_executor
+  - examples_rclpy_executors
+  - examples_rclpy_minimal_action_client
+  - examples_rclpy_minimal_action_server
+  - examples_rclpy_minimal_client
+  - examples_rclpy_minimal_publisher
+  - examples_rclpy_minimal_service
+  - examples_rclpy_minimal_subscriber
+  - fastrtps_cmake_module
+  - geometry2
+  - geometry_msgs
+  - image_geometry
+  - image_tools
+  - image_transport
+  - interactive_markers
+  - intra_process_demo
+  - joint_state_publisher
+  - joy
+  - kdl_parser
+  - keyboard_handler
+  - laser_geometry
+  - launch
+  - launch_ros
+  - launch_testing
+  - launch_testing_ament_cmake
+  - launch_testing_ros
+  - launch_xml
+  - launch_yaml
+  - libcurl_vendor
+  - libstatistics_collector
+  - libyaml_vendor
+  - lifecycle
+  - lifecycle_msgs
+  - logging_demo
+  - map_msgs
+  - message_filters
+  - nav_msgs
+  - orocos_kdl_vendor
+  - osrf_pycommon
+  - pcl_conversions
+  - pcl_msgs
+  - pcl_ros
+  - pendulum_control
+  - pendulum_msgs
+  - pluginlib
+  - pybind11_vendor
+  - python_cmake_module
+  - python_orocos_kdl_vendor
+  - python_qt_binding
+  - qt_dotgraph
+  - qt_gui
+  - qt_gui_cpp
+  - qt_gui_py_common
+  - quality_of_service_demo_cpp
+  - quality_of_service_demo_py
+  - rcl
+  - rcl_action
+  - rcl_interfaces
+  - rcl_lifecycle
+  - rcl_logging_interface
+  - rcl_logging_spdlog
+  - rcl_yaml_param_parser
+  - rclcpp
+  - rclcpp_action
+  - rclcpp_components
+  - rclcpp_lifecycle
+  - rclpy
+  - rcpputils
+  - rcutils
+  - resource_retriever
+  - rmw
+  - rmw_dds_common
+  - rmw_fastrtps_cpp
+  - rmw_fastrtps_shared_cpp
+  - rmw_implementation
+  - rmw_implementation_cmake
+  - robot_state_publisher
+  - ros2action
+  - ros2bag
+  - ros2cli
+  - ros2cli_common_extensions
+  - ros2component
+  - ros2doctor
+  - ros2interface
+  - ros2launch
+  - ros2lifecycle
+  - ros2multicast
+  - ros2node
+  - ros2param
+  - ros2pkg
+  - ros2plugin
+  - ros2run
+  - ros2service
+  - ros2topic
+  - ros_base
+  - ros_core
+  - ros_environment
+  - ros_workspace
+  - rosbag2
+  - rosbag2_compression
+  - rosbag2_compression_zstd
+  - rosbag2_cpp
+  - rosbag2_interfaces
+  - rosbag2_py
+  - rosbag2_storage
+  - rosbag2_storage_default_plugins
+  - rosbag2_transport
+  - rosgraph_msgs
+  - rosidl_adapter
+  - rosidl_cli
+  - rosidl_cmake
+  - rosidl_default_generators
+  - rosidl_default_runtime
+  - rosidl_generator_c
+  - rosidl_generator_cpp
+  - rosidl_generator_py
+  - rosidl_generator_rs
+  - rosidl_parser
+  - rosidl_runtime_c
+  - rosidl_runtime_cpp
+  - rosidl_runtime_py
+  - rosidl_typesupport_c
+  - rosidl_typesupport_cpp
+  - rosidl_typesupport_fastrtps_c
+  - rosidl_typesupport_fastrtps_cpp
+  - rosidl_typesupport_interface
+  - rosidl_typesupport_introspection_c
+  - rosidl_typesupport_introspection_cpp
+  - rpyutils
+  - rqt_action
+  - rqt_bag
+  - rqt_bag_plugins
+  - rqt_common_plugins
+  - rqt_console
+  - rqt_graph
+  - rqt_gui
+  - rqt_gui_cpp
+  - rqt_gui_py
+  - rqt_image_view
+  - rqt_msg
+  - rqt_plot
+  - rqt_publisher
+  - rqt_py_common
+  - rqt_py_console
+  - rqt_reconfigure
+  - rqt_service_caller
+  - rqt_shell
+  - rqt_srv
+  - rqt_topic
+  - rttest
+  - rviz2
+  - rviz_assimp_vendor
+  - rviz_common
+  - rviz_default_plugins
+  - rviz_ogre_vendor
+  - rviz_rendering
+  - sdl2_vendor
+  - sensor_msgs
+  - sensor_msgs_py
+  - shape_msgs
+  - shared_queues_vendor
+  - spdlog_vendor
+  - sqlite3_vendor
+  - sros2
+  - sros2_cmake
+  - statistics_msgs
+  - std_msgs
+  - std_srvs
+  - stereo_msgs
+  - tango_icons_vendor
+  - teleop_twist_joy
+  - teleop_twist_keyboard
+  - tf2
+  - tf2_bullet
+  - tf2_eigen
+  - tf2_eigen_kdl
+  - tf2_geometry_msgs
+  - tf2_kdl
+  - tf2_msgs
+  - tf2_py
+  - tf2_ros
+  - tf2_ros_py
+  - tf2_sensor_msgs
+  - tf2_tools
+  - tinyxml2_vendor
+  - tinyxml_vendor
+  - tlsf
+  - tlsf_cpp
+  - topic_monitor
+  - tracetools
+  - trajectory_msgs
+  - turtlesim
+  - uncrustify_vendor
+  - unique_identifier_msgs
+  - urdf
+  - urdf_parser_plugin
+  - visualization_msgs
+  - xacro
+  - yaml_cpp_vendor
+  - zstd_vendor
+debian:
+  architecture: amd64
+  apt_sources:
+  - deb [arch=amd64]  https://mirrors.ustc.edu.cn/ros2/ubuntu/ jammy main
+  - deb http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse
+  - deb http://mirrors.ustc.edu.cn/ubuntu/ jammy-backports main restricted universe multiverse
+  - deb http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
+  - deb http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
+  manual_packages:
+  - aptitude
+  - base-passwd
+  - bsdutils
+  - build-essential
+  - cmake
+  - curl
+  - dash
+  - diffutils
+  - docker.io
+  - efibootmgr
+  - findutils
+  - fonts-arphic-ukai
+  - fonts-arphic-uming
+  - fonts-indic
+  - git
+  - gnome-user-docs-zh-hans
+  - gnupg2
+  - grep
+  - grub-common
+  - grub-efi-amd64-bin
+  - grub-efi-amd64-signed
+  - grub-gfxpayload-lists
+  - grub-pc
+  - grub-pc-bin
+  - grub2-common
+  - gzip
+  - hostname
+  - ibus-libpinyin
+  - ibus-table-wubi
+  - init
+  - language-pack-en
+  - language-pack-en-base
+  - language-pack-gnome-en
+  - language-pack-gnome-en-base
+  - language-pack-gnome-zh-hans
+  - language-pack-gnome-zh-hans-base
+  - language-pack-zh-hans
+  - language-pack-zh-hans-base
+  - libapr1-dev
+  - libaprutil1-dev
+  - libboost-all-dev
+  - libceres-dev
+  - libdebconfclient0
+  - libeigen3-dev
+  - libflashrom1
+  - libfmt-dev
+  - libftdi1-2
+  - libgoogle-glog-dev
+  - libgstreamer-plugins-base1.0-dev
+  - libgstreamer1.0-dev
+  - libllvm13
+  - libmarisa0
+  - libomp-dev
+  - libopencc-data
+  - libopencc1.1
+  - libopencv-dev
+  - libpcl-dev
+  - libpinyin-data
+  - libpinyin13
+  - libusb-1.0-0-dev
+  - libyaml-cpp-dev
+  - linux-generic-hwe-22.04
+  - login
+  - mokutil
+  - ncurses-base
+  - ncurses-bin
+  - openssh-server
+  - os-prober
+  - python3-argcomplete
+  - python3-colcon-common-extensions
+  - python3-colcon-core
+  - python3-distro
+  - python3-pip
+  - python3-pytest
+  - python3-rosdep
+  - python3-serial
+  - python3-vcstool
+  - python3-yaml
+  - ros-humble-cv-bridge
+  - ros-humble-desktop
+  - ros-humble-image-transport
+  - ros-humble-joint-state-publisher
+  - ros-humble-pcl-conversions
+  - ros-humble-pcl-ros
+  - ros-humble-robot-state-publisher
+  - ros-humble-sophus
+  - ros-humble-xacro
+  - shim-signed
+  - sysstat
+  - ubuntu-desktop
+  - ubuntu-desktop-minimal
+  - ubuntu-minimal
+  - ubuntu-standard
+  - ubuntu-wallpapers
+  - wget
+  key_versions:
+    ros-humble-sophus: 1.22.9102-2jammy.20260226.005142
+    libfmt-dev: 8.1.1+ds1-2
+    libceres-dev: 2.0.0+dfsg1-5
+    libeigen3-dev: 3.4.0-2ubuntu2
+    libpcl-dev: 1.12.1+dfsg-3build1
+    libopencv-dev: 4.5.4+dfsg-9ubuntu4
+    ros-humble-pcl-ros: 2.4.5-2jammy.20261110.105658
+    ros-humble-pcl-conversions: 2.4.5-2jammy.20261110.101211
+    ros-humble-cv-bridge: 3.2.1-1jammy.20261105.211131
+    ros-humble-image-transport: 3.1.13-1jammy.20261110.101130
+    ros-humble-rosbag2: 0.15.17-1jammy.20261110.133901
+    python3-serial: 3.5-1
+    python3-yaml: 5.4.1-1ubuntu1
+    python3-pytest: 6.2.5-1ubuntu2
+    python3-vcstool: 0.3.0-1
+    python3-rosdep: 0.27.0-1
+    docker.io: 29.1.3-0ubuntu3~22.04.2
+    openssh-server: 1:8.9p1-3ubuntu0.18
+python:
+  interpreter: /usr/bin/python3
+  version: Python 3.10.12
+  user_packages:
+    apsw: 3.54.0.0
+    backports.zstd: 1.8.1
+    rosbags: 0.11.11
+    ruamel.yaml: 0.19.1
+    typing_extensions: 4.16.0
+toolchain:
+  gcc: 11.4.0
+  g++: 11.4.0
+  cmake: 3.22.1
+  make: '4.3'
+  git: 2.34.1
+  python3: Python 3.10.12
+  colcon: 0.21.3+upstream-1
+  vcs: 0.3.0
+  rosdep: 0.27.0
+docker:
+  version: 29.1.3
+  user_in_docker_group: true
+  registry_mirrors:
+  - https://docker.m.daocloud.io
+  - https://docker.1ms.run
+  images:
+  - alpine:3.20 12.2MB
+  - handheld_scanner/kalibr:1f60227 7.23GB
+udev:
+  rules:
+  - path: /etc/udev/rules.d/70-handheld-scanner-serial.rules
+    symlinks:
+    - handheld-scanner-gnss
+    - handheld-scanner-gnss-aux
+    - handheld-scanner-timesync
+    usb_ids:
+    - 0483:5740
+    - 152a:8231:00
+    - 152a:8231:02
+devices:
+  handheld_serial_aliases: []
+  tty_acm: []
+  tty_usb: []
+  video: []
+  usb:
+  - 'Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub'
+  - 'Bus 001 Device 002: ID 1a40:0101 Terminus Technology Inc. Hub'
+  - 'Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub'
+services:
+  ssh:
+    enabled: enabled
+    active: active
+  docker:
+    enabled: enabled
+    active: active
+  NetworkManager:
+    enabled: enabled
+    active: active
+  systemd-resolved:
+    enabled: enabled
+    active: active
+workspaces:
+- path: /home/ubuntu/Handheld-scanner
+  git_commit: 276f6a7843b3631f61c9987f4af15cb9495f90dd
+  git_branch: refactor/naming-handheld-scanner
+  git_dirty_entries: 0
+  installed_packages:
+  - data_cap
+  - fast_livo
+  - handheld_scanner_bringup
+  - handheld_scanner_camera
+  - handheld_scanner_description
+  - handheld_scanner_interfaces
+  - handheld_scanner_lidar
+  - handheld_scanner_mapping
+  - handheld_scanner_timesync
+  - livox_ros_driver2
+  - vikit_common
+  - vikit_ros
+- path: /home/ubuntu/calib_ws
+  git_commit: null
+  git_branch: null
+  git_dirty_entries: 0
+  installed_packages:
+  - data_cap
+  - fast_calib
+  - handheld_scanner_calib_bringup
+  - handheld_scanner_calib_tools
+  - livox_ros_driver2
