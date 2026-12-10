@@ -2,7 +2,7 @@
 
 农业机器人多源融合三维采集与定位平台，目标是在 ROS 2 Humble 上完成 LiDAR、四目鱼眼相机、IMU 与 GNSS 的同步采集、三维建图和全局定位。
 
-当前阶段：**原型验证**。项目按“方案设计 → 硬件同步 → 原型验证 → 产品化修改”四阶段推进：方案设计已完成，硬件同步基本完成（遗留 MF287 外触发固件、GNSS 天线等），当前在 EVT-0 台架上验证多传感器与算法链路；EVT-1 整机集成和产品化修改属于阶段四。目前尚无可继承的产品源码、机械图纸或电气图纸。
+当前项目交付目标是**完成硬件同步和基础硬件平台搭建**。同步板已输出相机触发脉冲，MF287 外触发、GNSS 时间链路及端到端同步仍待验证，手持平台正在调整安装布局并准备试装。EVT-0 台架上的雷达惯导建图验证并行推进。EVT-1 整机集成属于后续产品化阶段。当前交付与软件任务见[项目规划](docs/plan.md)。
 
 项目的第一份基线文档见：
 
@@ -33,7 +33,7 @@
 当前已验证的硬件：
 
 - 雷达：Livox MID360S → `/sensors/lidar/points`（PointCloud2）+ `/sensors/lidar/imu`，10 Hz；
-- 相机：CyperStereo MF287 四目 → `/sensors/camera/cam0..3/image_raw` + temperature + `/sensors/camera/imu`（外部触发模式）。
+- 相机：CyperStereo MF287 四目 → `/sensors/camera/cam0..3/image_raw` + temperature + `/sensors/camera/imu`，外触发链路待验证。
 
 ## 工作区结构
 
@@ -56,9 +56,9 @@ Handheld-scanner/
 └── log/                              # colcon生成，忽略
 ```
 
-## 当前迭代
+## 并行软件验证
 
-原型验证阶段的第一个子阶段是`v0.2雷达惯导建图`：先接入MID360S点云和内置IMU，用FAST-LIVO2的LIO-only模式跑通基础建图。FAST-LIVO2的视觉模式（`common.img_en: 1`）仍以相机内参、LiDAR-Camera外参和相机/LiDAR时间链路为门槛，当前默认关闭；四目、标定、GNSS定位和农业场景仍按 P3.1–P3.6 顺序进入。Scanner Mainboard、结构与产品化修改放到阶段四，避免同时调试所有链路。
+软件路线图中的 `v0.2` 对应 P3.1 雷达惯导建图验证。该任务接入 MID360S 点云和内置 IMU，使用 FAST-LIVO2 的 LIO-only 模式验证基础建图。FAST-LIVO2 的视觉模式（`common.img_en: 1`）默认关闭，启用前需要验证相机内参、LiDAR-Camera 外参和相机/LiDAR 时间链路。四目、标定、GNSS 定位和农业场景仍按 P3.1–P3.6 顺序进入。
 
 基础构建：
 
